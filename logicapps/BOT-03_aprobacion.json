@@ -121,6 +121,52 @@
                   "string",
                   "null"
                 ]
+              },
+              "correoProductor": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "adjunto": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "nombre": {
+                    "type": "string"
+                  },
+                  "contenidoBase64": {
+                    "type": "string"
+                  }
+                }
+              },
+              "responsable": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "nombre": {
+                    "type": "string"
+                  },
+                  "correo": {
+                    "type": "string"
+                  }
+                }
+              },
+              "horasPendiente": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "plazoHoras": {
+                "type": [
+                  "number",
+                  "null"
+                ]
               }
             },
             "required": [
@@ -230,6 +276,105 @@
                     "Subject": "Dictamen: @{triggerBody()?['nroEvaluacion']} @{toLower(triggerBody()?['estado'])}",
                     "Body": "<div style=\"font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#222\">@{if(empty(parameters('correoPruebas')), '', concat('<p style=\"background:#fff4ce;padding:8px;border-radius:4px\"><b>Piloto:</b> este correo era para ', triggerBody()?['ingeniero']?['nombre'], ' &lt;', triggerBody()?['ingeniero']?['correo'], '&gt;.</p>'))}<p>La evaluación <b>@{triggerBody()?['nroEvaluacion']}</b> terminó con estado <b>@{triggerBody()?['estado']}</b>.</p><table style=\"border-collapse:collapse;margin:8px 0\"><tr><td style=\"padding:4px 12px 4px 0;color:#555\">Productor</td><td style=\"padding:4px 0\"><b>@{triggerBody()?['productor']}</b></td></tr><tr><td style=\"padding:4px 12px 4px 0;color:#555\">Faena</td><td style=\"padding:4px 0\"><b>@{triggerBody()?['faena']}</b></td></tr><tr><td style=\"padding:4px 12px 4px 0;color:#555\">Oficina</td><td style=\"padding:4px 0\"><b>@{triggerBody()?['oficina']}</b></td></tr><tr><td style=\"padding:4px 12px 4px 0;color:#555\">Instrumento</td><td style=\"padding:4px 0\"><b>@{triggerBody()?['instrumento']}</b></td></tr><tr><td style=\"padding:4px 12px 4px 0;color:#555\">Monto solicitado</td><td style=\"padding:4px 0\"><b>US$ @{formatNumber(triggerBody()?['montoSolicitado'], 'N0', 'es-CL')}</b></td></tr><tr><td style=\"padding:4px 12px 4px 0;color:#555\">VAN</td><td style=\"padding:4px 0\"><b>US$ @{if(equals(triggerBody()?['van'], null), 'sin cálculo', formatNumber(triggerBody()?['van'], 'N0', 'es-CL'))}</b></td></tr><tr><td style=\"padding:4px 12px 4px 0;color:#555\">Comentario</td><td style=\"padding:4px 0\"><b>@{coalesce(triggerBody()?['comentario'], '—')}</b></td></tr></table><p><a href=\"@{triggerBody()?['urlEvaluacion']}\">Ver la evaluación</a></p></div>",
                     "Importance": "Normal"
+                  }
+                }
+              },
+              "Si_hay_correo_del_productor_y_PDF": {
+                "type": "If",
+                "expression": {
+                  "and": [
+                    {
+                      "not": {
+                        "equals": [
+                          "@coalesce(triggerBody()?['correoProductor'], '')",
+                          ""
+                        ]
+                      }
+                    },
+                    {
+                      "not": {
+                        "equals": [
+                          "@coalesce(triggerBody()?['adjunto']?['contenidoBase64'], '')",
+                          ""
+                        ]
+                      }
+                    }
+                  ]
+                },
+                "actions": {
+                  "Enviar_el_dictamen_al_productor": {
+                    "type": "ApiConnection",
+                    "inputs": {
+                      "host": {
+                        "connection": {
+                          "name": "@parameters('$connections')['outlook']['connectionId']"
+                        }
+                      },
+                      "method": "post",
+                      "path": "/v2/Mail",
+                      "body": {
+                        "To": "@{if(empty(parameters('correoPruebas')), triggerBody()?['correoProductor'], parameters('correoPruebas'))}",
+                        "Subject": "ENAMI · Dictamen de su proyecto @{triggerBody()?['nroEvaluacion']}",
+                        "Body": "<div style=\"font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#222\">@{if(empty(parameters('correoPruebas')), '', concat('<p style=\"background:#fff4ce;padding:8px;border-radius:4px\"><b>Piloto:</b> este correo era para el productor &lt;', triggerBody()?['correoProductor'], '&gt;.</p>'))}<p>Estimado/a @{triggerBody()?['productor']}:</p><p>La Gerencia de Fomento de ENAMI terminó la evaluación de su proyecto <b>@{triggerBody()?['nroEvaluacion']}</b> para la faena <b>@{triggerBody()?['faena']}</b>, con resultado <b>@{if(equals(triggerBody()?['estado'], 'APROBADA'), 'aprobado', 'rechazado')}</b>. Adjuntamos el dictamen en PDF, que incluye un código de verificación.</p><p>Para consultas, comuníquese con @{coalesce(triggerBody()?['oficina'], 'su oficina de fomento')}.</p></div>",
+                        "Importance": "Normal",
+                        "Attachments": [
+                          {
+                            "Name": "@{triggerBody()?['adjunto']?['nombre']}",
+                            "ContentBytes": "@{triggerBody()?['adjunto']?['contenidoBase64']}"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                },
+                "else": {
+                  "actions": {}
+                },
+                "runAfter": {}
+              }
+            }
+          },
+          "Recordatorio": {
+            "case": "RECORDATORIO",
+            "actions": {
+              "Recordar_al_aprobador": {
+                "type": "ApiConnection",
+                "inputs": {
+                  "host": {
+                    "connection": {
+                      "name": "@parameters('$connections')['outlook']['connectionId']"
+                    }
+                  },
+                  "method": "post",
+                  "path": "/v2/Mail",
+                  "body": {
+                    "To": "@{if(empty(parameters('correoPruebas')), triggerBody()?['aprobador']?['correo'], parameters('correoPruebas'))}",
+                    "Subject": "Recordatorio: @{triggerBody()?['nroEvaluacion']} espera su decisión",
+                    "Body": "<div style=\"font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#222\">@{if(empty(parameters('correoPruebas')), '', concat('<p style=\"background:#fff4ce;padding:8px;border-radius:4px\"><b>Piloto:</b> este correo era para ', triggerBody()?['aprobador']?['nombre'], ' &lt;', triggerBody()?['aprobador']?['correo'], '&gt;.</p>'))}<p>Estimado/a @{triggerBody()?['aprobador']?['nombre']}:</p><p>La evaluación <b>@{triggerBody()?['nroEvaluacion']}</b> lleva <b>@{formatNumber(triggerBody()?['horasPendiente'], '0.#', 'es-CL')} horas hábiles</b> esperando su decisión como <b>@{triggerBody()?['nivelNombre']}</b> (plazo: @{formatNumber(triggerBody()?['plazoHoras'], '0.#', 'es-CL')} horas). Puede responder el correo de aprobación que recibió o decidir en la aplicación.</p><table style=\"border-collapse:collapse;margin:8px 0\"><tr><td style=\"padding:4px 12px 4px 0;color:#555\">Productor</td><td style=\"padding:4px 0\"><b>@{triggerBody()?['productor']}</b></td></tr><tr><td style=\"padding:4px 12px 4px 0;color:#555\">Faena</td><td style=\"padding:4px 0\"><b>@{triggerBody()?['faena']}</b></td></tr><tr><td style=\"padding:4px 12px 4px 0;color:#555\">Oficina</td><td style=\"padding:4px 0\"><b>@{triggerBody()?['oficina']}</b></td></tr><tr><td style=\"padding:4px 12px 4px 0;color:#555\">Instrumento</td><td style=\"padding:4px 0\"><b>@{triggerBody()?['instrumento']}</b></td></tr><tr><td style=\"padding:4px 12px 4px 0;color:#555\">Monto solicitado</td><td style=\"padding:4px 0\"><b>US$ @{formatNumber(triggerBody()?['montoSolicitado'], 'N0', 'es-CL')}</b></td></tr></table><p><a href=\"@{triggerBody()?['urlEvaluacion']}\">Revisar la evaluación</a></p><p style=\"color:#666;font-size:12px\">Si no decide, la evaluación se escalará a su superior (RF-22).</p></div>",
+                    "Importance": "High"
+                  }
+                }
+              }
+            }
+          },
+          "Escalamiento": {
+            "case": "ESCALAMIENTO",
+            "actions": {
+              "Avisar_al_superior": {
+                "type": "ApiConnection",
+                "inputs": {
+                  "host": {
+                    "connection": {
+                      "name": "@parameters('$connections')['outlook']['connectionId']"
+                    }
+                  },
+                  "method": "post",
+                  "path": "/v2/Mail",
+                  "body": {
+                    "To": "@{if(empty(parameters('correoPruebas')), triggerBody()?['aprobador']?['correo'], parameters('correoPruebas'))}",
+                    "Subject": "Escalamiento: @{triggerBody()?['nroEvaluacion']} sin decisión de @{triggerBody()?['responsable']?['nombre']}",
+                    "Body": "<div style=\"font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#222\">@{if(empty(parameters('correoPruebas')), '', concat('<p style=\"background:#fff4ce;padding:8px;border-radius:4px\"><b>Piloto:</b> este correo era para ', triggerBody()?['aprobador']?['nombre'], ' &lt;', triggerBody()?['aprobador']?['correo'], '&gt;.</p>'))}<p>Estimado/a @{triggerBody()?['aprobador']?['nombre']}:</p><p>La evaluación <b>@{triggerBody()?['nroEvaluacion']}</b> está asignada a <b>@{triggerBody()?['responsable']?['nombre']}</b> (@{triggerBody()?['nivelNombre']}) y lleva <b>@{formatNumber(triggerBody()?['horasPendiente'], '0.#', 'es-CL')} horas hábiles</b> sin decisión, más que el plazo de escalamiento (@{formatNumber(triggerBody()?['plazoHoras'], '0.#', 'es-CL')} horas). Se le informa para que gestione el atraso; la decisión sigue a cargo del aprobador asignado.</p><table style=\"border-collapse:collapse;margin:8px 0\"><tr><td style=\"padding:4px 12px 4px 0;color:#555\">Productor</td><td style=\"padding:4px 0\"><b>@{triggerBody()?['productor']}</b></td></tr><tr><td style=\"padding:4px 12px 4px 0;color:#555\">Faena</td><td style=\"padding:4px 0\"><b>@{triggerBody()?['faena']}</b></td></tr><tr><td style=\"padding:4px 12px 4px 0;color:#555\">Oficina</td><td style=\"padding:4px 0\"><b>@{triggerBody()?['oficina']}</b></td></tr><tr><td style=\"padding:4px 12px 4px 0;color:#555\">Instrumento</td><td style=\"padding:4px 0\"><b>@{triggerBody()?['instrumento']}</b></td></tr><tr><td style=\"padding:4px 12px 4px 0;color:#555\">Monto solicitado</td><td style=\"padding:4px 0\"><b>US$ @{formatNumber(triggerBody()?['montoSolicitado'], 'N0', 'es-CL')}</b></td></tr></table><p><a href=\"@{triggerBody()?['urlEvaluacion']}\">Ver la evaluación</a></p></div>",
+                    "Importance": "High"
                   }
                 }
               }

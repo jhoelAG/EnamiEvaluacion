@@ -27,12 +27,19 @@ public class OpcionesFlujos
     /// </summary>
     public string? ClaveFirma { get; set; }
 
+    /// <summary>
+    /// Si es verdadero (por defecto), el aviso DICTAMEN lleva el PDF del dictamen para que BOT-03 lo envíe al correo del productor
+    /// (RF-24). En el piloto el flujo redirige todos los correos a la casilla de pruebas (parámetro correoPruebas de la Logic App).
+    /// </summary>
+    public bool EnviarDictamenProductor { get; set; } = true;
+
     /// <summary>Con el flujo configurado, la clave de firma es obligatoria fuera de desarrollo.</summary>
     public bool FaltaClaveFirma => !string.IsNullOrWhiteSpace(UrlAprobacion) && string.IsNullOrWhiteSpace(ClaveFirma);
 }
 
 /// <summary>Envía los avisos de aprobación a la Logic App con un POST JSON. El flujo responde 202 y continúa por su cuenta.</summary>
-public class NotificadorFlujosHttp(HttpClient http, IOptions<OpcionesFlujos> opciones, IAlmacen db, ILogger<NotificadorFlujosHttp> log) : INotificadorFlujos
+public class NotificadorFlujosHttp(HttpClient http, IOptions<OpcionesFlujos> opciones, IAlmacen db, ServicioDictamen dictamenes,
+                                   ILogger<NotificadorFlujosHttp> log) : INotificadorFlujos
 {
     public async Task<string?> EnviarAsync(EventoFlujo evento, CancellationToken ct = default)
     {
@@ -50,6 +57,19 @@ public class NotificadorFlujosHttp(HttpClient http, IOptions<OpcionesFlujos> opc
             espera.CancelAfter(TimeSpan.FromSeconds(20));
             // Se envía el JSON completo con su largo (Content-Length): el desencadenador HTTP de Logic Apps
             // recibe vacío un cuerpo enviado en trozos (Transfer-Encoding: chunked), como el de PostAsJsonAsync.
+            // RF-24 (BOT-04): el dictamen en PDF viaja con el aviso para que el flujo lo adjunte al correo del productor
+            if (e.Tipo == "DICTAMEN" && o.EnviarDictamenProductor && e.CorreoProductor is not null)
+            {
+                try
+                {
+                    if (dictamenes.GenerarParaEnvio(e.IdEvaluacion) is { } pdf)
+                        e = e with { Adjunto = new AdjuntoFlujo(pdf.Archivo, Convert.ToBase64String(pdf.Contenido)) };
+                }
+                catch (Exception ex) when (ex is ErrorNegocio or InvalidOperationException)
+                {
+                    log.LogWarning("Dictamen de la evaluación {Id}: no se pudo generar el PDF para el productor: {Mensaje}", e.IdEvaluacion, ex.Message);
+                }
+            }
             var cuerpo = JsonSerializer.SerializeToNode(e, JsonSerializerOptions.Web)!.AsObject();
             if (e.Tipo == "APROBACION_PENDIENTE" && e.Aprobador is not null && !string.IsNullOrWhiteSpace(o.ClaveFirma))
             {

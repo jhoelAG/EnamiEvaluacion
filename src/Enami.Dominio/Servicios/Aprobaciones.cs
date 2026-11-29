@@ -6,10 +6,15 @@ namespace Enami.Dominio.Servicios;
 /// <summary>Persona que participa en el flujo (para el correo).</summary>
 public record PersonaFlujo(string Nombre, string Correo);
 
+/// <summary>Archivo que viaja con el aviso para adjuntarlo al correo (contenido en base64).</summary>
+public record AdjuntoFlujo(string Nombre, string ContenidoBase64);
+
 /// <summary>
-/// Aviso que la aplicación envía al flujo de aprobación (BOT-03 y BOT-04 en Azure Logic Apps):
+/// Aviso que la aplicación envía al flujo de aprobación (BOT-03 en Azure Logic Apps):
 /// APROBACION_PENDIENTE = enviar el correo de aprobación al <see cref="Aprobador"/>;
-/// OBSERVADA = avisar al ingeniero que debe corregir; DICTAMEN = avisar al ingeniero que quedó aprobada o rechazada.
+/// OBSERVADA = avisar al ingeniero que debe corregir; DICTAMEN = avisar al ingeniero que quedó aprobada o rechazada y
+/// enviar el dictamen en PDF al productor (RF-24); RECORDATORIO = recordar al <see cref="Aprobador"/> una aprobación con el
+/// plazo vencido; ESCALAMIENTO = avisar al superior (<see cref="Aprobador"/>) que <see cref="Responsable"/> no ha decidido (RF-22).
 /// </summary>
 public record EventoFlujo(string Tipo, long IdEvaluacion, string NroEvaluacion, int? Nivel, string? NivelNombre, PersonaFlujo? Aprobador,
                           PersonaFlujo Ingeniero, string Productor, string Faena, string? Oficina, string Instrumento,
@@ -19,6 +24,15 @@ public record EventoFlujo(string Tipo, long IdEvaluacion, string NroEvaluacion, 
     public string? UrlEvaluacion { get; init; }
     /// <summary>Dirección de la API donde el flujo registra la decisión (lo completa el notificador).</summary>
     public string? UrlDecision { get; init; }
+    /// <summary>Correo del productor, de su ficha, para enviarle el dictamen (solo en DICTAMEN).</summary>
+    public string? CorreoProductor { get; init; }
+    /// <summary>Dictamen en PDF para adjuntar al correo del productor (lo completa el notificador en DICTAMEN).</summary>
+    public AdjuntoFlujo? Adjunto { get; init; }
+    /// <summary>Aprobador que tiene la evaluación y no ha decidido (solo en ESCALAMIENTO).</summary>
+    public PersonaFlujo? Responsable { get; init; }
+    /// <summary>Horas hábiles que lleva la aprobación pendiente y plazo que se venció (RECORDATORIO y ESCALAMIENTO).</summary>
+    public double? HorasPendiente { get; init; }
+    public double? PlazoHoras { get; init; }
 }
 
 /// <summary>Envía los avisos al flujo de aprobación. Devuelve nulo si se envió, o el motivo por el que no.</summary>
@@ -256,15 +270,19 @@ public class ServicioAprobaciones(IAlmacen db, ServicioSolicitudes solicitudes, 
         db.Tabla<SolicitudCredito>().FirstOrDefault(x => x.Id == id) ?? throw new ErrorNegocio("La evaluación de proyecto no existe.");
 
     /// <summary>Usuarios activos con ese rol, en orden de creación.</summary>
-    private List<Usuario> Aprobadores(string rol)
+    public List<Usuario> Aprobadores(string rol)
     {
         var idRol = db.Tabla<Rol>().Where(r => r.Nombre == rol).Select(r => r.Id).First();
         return db.Tabla<Usuario>().Where(u => u.IdRol == idRol && u.Activo).OrderBy(u => u.Id).ToList();
     }
 
-    private static int Nivel(string rol) => rol switch { Roles.JefeOficina => 2, Roles.Subgerente => 3, _ => 1 };
+    public static int Nivel(string rol) => rol switch { Roles.JefeOficina => 2, Roles.Subgerente => 3, _ => 1 };
 
-    private EventoFlujo Evento(string tipo, SolicitudCredito s, int? nivel, Usuario? aprobador, string? comentario)
+    private EventoFlujo Evento(string tipo, SolicitudCredito s, int? nivel, Usuario? aprobador, string? comentario) =>
+        CrearEvento(tipo, s, nivel, aprobador, comentario);
+
+    /// <summary>Arma el aviso para el flujo con los datos de la evaluación (lo usan también los plazos de aprobación).</summary>
+    public EventoFlujo CrearEvento(string tipo, SolicitudCredito s, int? nivel, Usuario? aprobador, string? comentario)
     {
         var faena = db.Tabla<Faena>().First(f => f.Id == s.IdFaena);
         var productor = db.Tabla<Productor>().First(p => p.Id == faena.IdProductor);
@@ -275,6 +293,9 @@ public class ServicioAprobaciones(IAlmacen db, ServicioSolicitudes solicitudes, 
         return new EventoFlujo(tipo, s.Id, s.NroSolicitud, nivel, nivel is int n ? NombreNivel(n) : null,
             aprobador is null ? null : new PersonaFlujo(aprobador.NombreCompleto, aprobador.Correo),
             new PersonaFlujo(ingeniero.NombreCompleto, ingeniero.Correo), productor.NombreMostrado, faena.Nombre, oficina,
-            instrumento, s.MontoSolicitado, van, s.Estado, comentario);
+            instrumento, s.MontoSolicitado, van, s.Estado, comentario)
+        {
+            CorreoProductor = tipo == "DICTAMEN" && !string.IsNullOrWhiteSpace(productor.Correo) ? productor.Correo.Trim() : null
+        };
     }
 }

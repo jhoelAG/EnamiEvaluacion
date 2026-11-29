@@ -28,7 +28,12 @@ public static class RegistroPersistencia
         {
             var cadena = config.GetConnectionString("Enami")
                          ?? throw new InvalidOperationException("Falta ConnectionStrings:Enami en appsettings.json.");
-            s.AddDbContext<EnamiDbContext>(o => o.UseSqlServer(cadena));
+            // RNF-02: si la conexión con Azure SQL se corta por una falla transitoria, SqlClient la restablece sola
+            // (3 reintentos cada 10 s) antes de informar el error, sin repetir operaciones ya hechas.
+            var conexion = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(cadena);
+            if (!cadena.Contains("ConnectRetryCount", StringComparison.OrdinalIgnoreCase)) conexion.ConnectRetryCount = 3;
+            if (!cadena.Contains("ConnectRetryInterval", StringComparison.OrdinalIgnoreCase)) conexion.ConnectRetryInterval = 10;
+            s.AddDbContext<EnamiDbContext>(o => o.UseSqlServer(conexion.ConnectionString));
             s.AddScoped<IAlmacen, AlmacenEf>();
         }
         s.AddSingleton<IHasherClaves, HasherIdentity>();
@@ -45,6 +50,9 @@ public static class RegistroPersistencia
         s.AddScoped<ServicioGestion>();
         s.AddScoped<ServicioExportacion>();
         s.AddScoped<ServicioDictamen>();
+        // RF-22: plazos de aprobación (sección «Plazos»: Activo, HorasRecordatorio, HorasEscalamiento)
+        s.AddSingleton(config.GetSection("Plazos").Get<OpcionesPlazos>() ?? new OpcionesPlazos());
+        s.AddScoped<ServicioPlazos>();
         // aviso a la Logic App de aprobación (BOT-03); sin URL configurada la aprobación se hace solo en la aplicación
         s.Configure<OpcionesFlujos>(config.GetSection("Flujos"));
         s.AddHttpClient<INotificadorFlujos, NotificadorFlujosHttp>();
@@ -53,6 +61,23 @@ public static class RegistroPersistencia
         s.AddScoped<ServicioDatosPrueba>();
         s.AddScoped<Semilla>();
         return s;
+    }
+
+    /// <summary>
+    /// Membrete del dictamen en PDF (sección «Dictamen»): el logo oficial se lee de Dictamen:RutaLogo, relativo a la carpeta
+    /// de la aplicación (por defecto wwwroot/img/logo-dictamen.png); si el archivo no existe, el membrete usa la sigla.
+    /// Dictamen:ColorAcento es el color corporativo y Dictamen:Leyenda una leyenda al pie de cada página.
+    /// Lo usan la web (descarga del dictamen) y la API (dictamen que BOT-03 envía al productor).
+    /// </summary>
+    public static IServiceCollection AddDictamenEnami(this IServiceCollection s, IConfiguration config, string carpetaAplicacion)
+    {
+        var rutaLogo = Path.Combine(carpetaAplicacion, config["Dictamen:RutaLogo"] ?? Path.Combine("wwwroot", "img", "logo-dictamen.png"));
+        return s.AddSingleton(new OpcionesDictamen
+        {
+            Logo = File.Exists(rutaLogo) ? File.ReadAllBytes(rutaLogo) : null,
+            Leyenda = config["Dictamen:Leyenda"],
+            ColorAcento = config["Dictamen:ColorAcento"]
+        });
     }
 
     /// <summary>

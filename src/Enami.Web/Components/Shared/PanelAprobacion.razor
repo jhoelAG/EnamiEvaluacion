@@ -2,6 +2,7 @@
 @inject ServicioAprobaciones Aprobaciones
 @inject INotificadorFlujos Notificador
 @inject ServicioCatalogos Catalogos
+@inject ServicioPlazos Plazos
 
 @if (_historial.Count > 0 || _puedeEnviar || _puedeCerrar || _mensaje is not null)
 {
@@ -36,6 +37,18 @@
                                     else
                                     {
                                         <span class="badge text-bg-light border">Pendiente</span>
+                                        if (_plazo is not null && _plazo.IdAprobacion == a.Id)
+                                        {
+                                            <span class="small text-muted ms-1">@_plazo.HorasPendiente.ToString("0.#") h hábiles</span>
+                                            if (_plazo.Escalada)
+                                            {
+                                                <span class="badge text-bg-danger ms-1" title="Se avisó al nivel superior (RF-22)">Escalada</span>
+                                            }
+                                            else if (_plazo.Vencido)
+                                            {
+                                                <span class="badge text-bg-warning ms-1" title="Se envió un recordatorio al aprobador (RF-22)">Plazo vencido</span>
+                                            }
+                                        }
                                     }
                                 </td>
                                 <td class="small">@a.Comentario</td>
@@ -79,7 +92,13 @@
             }
             else if (_pendiente is not null)
             {
-                <p class="small text-muted mb-0">Espera la decisión de @_pendiente.Aprobador (@_pendiente.NivelNombre).</p>
+                <p class="small text-muted mb-0">
+                    Espera la decisión de @_pendiente.Aprobador (@_pendiente.NivelNombre).
+                    @if (_plazo is not null)
+                    {
+                        <span>Plazos: recordatorio a las @_plazo.Plazos.HorasRecordatorio.ToString("0.#") horas hábiles y escalamiento a las @_plazo.Plazos.HorasEscalamiento.ToString("0.#").</span>
+                    }
+                </p>
             }
 
             @if (_puedeCerrar)
@@ -124,6 +143,7 @@
     private IReadOnlyList<AprobacionVista> _historial = [];
     private IReadOnlyList<CausalRechazo> _causales = [];
     private AprobacionVista? _pendiente;
+    private EstadoPlazo? _plazo;
     private bool _puedeEnviar, _puedeCerrar, _esAprobador, _ocupado;
     private bool? _viable;
     private string? _comentario, _mensaje;
@@ -136,6 +156,7 @@
         var s = Detalle.Solicitud;
         _historial = Aprobaciones.Historial(s.Id);
         _pendiente = _historial.LastOrDefault(a => a.FechaDecision is null);
+        _plazo = _pendiente is null ? null : Plazos.Estado(s.Id, DateTime.Now);
         // proceso 3, compuerta «¿Viable?»: si el último cálculo guardado no es viable, no se envía a revisión: se cierra con la causal
         _viable = Detalle.UltimoResultado is null ? null : Aprobaciones.Viable(s.Id);
         _puedeEnviar = Aprobaciones.PuedeEnviar(s, Usuario) && Detalle.UltimoResultado is not null && _viable != false;

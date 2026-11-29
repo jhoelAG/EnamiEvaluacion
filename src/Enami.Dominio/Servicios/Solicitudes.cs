@@ -19,6 +19,22 @@ public class DatosSolicitud
     public Dictionary<string, string?> Textos { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Actividades del presupuesto (Anexo 1); solo en las plantillas que usan el presupuesto.</summary>
     public List<DatosLineaPresupuesto> Presupuesto { get; set; } = [];
+
+    /// <summary>
+    /// Fecha del dólar que eligió el ingeniero para esta evaluación. Si se indica con <see cref="ValorDolar"/>, el cálculo usa ese
+    /// dólar observado (consultado al Banco Central) en vez del último valor registrado en la plataforma.
+    /// </summary>
+    public DateTime? FechaDolar { get; set; }
+    /// <summary>Dólar observado de <see cref="FechaDolar"/> (o del último día hábil anterior, que queda en <see cref="FechaValorDolar"/>).</summary>
+    public double? ValorDolar { get; set; }
+    public DateTime? FechaValorDolar { get; set; }
+    /// <summary>De dónde salió el valor (por ejemplo, «Banco Central de Chile»).</summary>
+    public string? FuenteDolar { get; set; }
+
+    // códigos reservados con que la fecha y el valor del dólar se guardan en DATO_SOLICITUD (no son campos de la plantilla)
+    public const string CodigoFechaDolar = "_FechaDolar", CodigoValorDolar = "_ValorDolar",
+                        CodigoFechaValorDolar = "_FechaValorDolar", CodigoFuenteDolar = "_FuenteDolar";
+    public static bool EsCodigoReservado(string codigo) => codigo.StartsWith('_');
 }
 
 /// <summary>Fila de la bandeja de solicitudes.</summary>
@@ -48,6 +64,8 @@ public class ServicioSolicitudes(IAlmacen db, IRepositorioPlantillas plantillas,
                                  ServicioFichas fichas, ServicioAuditoria auditoria)
 {
     public const int PlazoMaximo = 120;
+    /// <summary>Código de la variable del dólar observado en las fórmulas.</summary>
+    public const string CodigoDolar = "Dolar";
 
     /// <summary>
     /// Instrumentos para el selector del formulario: los activos y, si se indica, el que ya tiene la evaluación
@@ -127,6 +145,13 @@ public class ServicioSolicitudes(IAlmacen db, IRepositorioPlantillas plantillas,
             foreach (var (codigo, valor) in ultimo.Valores) d.DatosProyecto[codigo] = (double)valor;
         foreach (var x in datos)
         {
+            switch (x.Codigo)
+            {
+                case DatosSolicitud.CodigoValorDolar: d.ValorDolar = (double?)x.ValorNumero; continue;
+                case DatosSolicitud.CodigoFechaDolar: d.FechaDolar = Fecha(x.ValorTexto); continue;
+                case DatosSolicitud.CodigoFechaValorDolar: d.FechaValorDolar = Fecha(x.ValorTexto); continue;
+                case DatosSolicitud.CodigoFuenteDolar: d.FuenteDolar = x.ValorTexto; continue;
+            }
             if (x.ValorTexto is not null) d.Textos[x.Codigo] = x.ValorTexto;
             else d.DatosProyecto[x.Codigo] = (double?)x.ValorNumero;
         }
@@ -137,6 +162,9 @@ public class ServicioSolicitudes(IAlmacen db, IRepositorioPlantillas plantillas,
             }).ToList();
         return d;
     }
+
+    private static DateTime? Fecha(string? texto) =>
+        DateTime.TryParseExact(texto, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var f) ? f : null;
 
     /// <summary>Actividades que se pueden financiar (catálogo LABOR_TARIFADA).</summary>
     public IReadOnlyList<LaborTarifada> Labores() => db.Tabla<LaborTarifada>().Where(l => l.Activa).OrderBy(l => l.Id).ToList();
@@ -402,6 +430,8 @@ public class ServicioSolicitudes(IAlmacen db, IRepositorioPlantillas plantillas,
             else if (v.Codigo.Equals(MotorFormulas.CodigoPlazo, StringComparison.OrdinalIgnoreCase)) valores[v.Codigo] = d.PlazoMeses!.Value;
             else if (v.Origen == OrigenVariable.Formulario)
                 valores[v.Codigo] = d.DatosProyecto.GetValueOrDefault(v.Codigo) ?? v.ValorPorDefecto;   // los no usados en fórmulas pueden quedar vacíos
+            else if (v.Codigo.Equals(CodigoDolar, StringComparison.OrdinalIgnoreCase) && d.ValorDolar is double dolarElegido)
+                valores[v.Codigo] = dolarElegido;   // dólar de la fecha que eligió el ingeniero
             else if (ultimos.TryGetValue(v.Codigo, out var p)) valores[v.Codigo] = p.Valor;
             else { valores[v.Codigo] = v.ValorPorDefecto; sinParametro.Add(v.Nombre); }
         }
@@ -454,6 +484,15 @@ public class ServicioSolicitudes(IAlmacen db, IRepositorioPlantillas plantillas,
             foreach (var (codigo, texto) in d.Textos)
                 if (!string.IsNullOrWhiteSpace(texto) && (codigos is null || codigos.ContainsKey(codigo)) && !d.DatosProyecto.ContainsKey(codigo))
                     db.Agregar(new DatoSolicitud { IdSolicitud = idSolicitud, Codigo = codigo, ValorTexto = texto.Trim() });
+            if (d.ValorDolar is double dolar && d.FechaDolar is DateTime fd)
+            {
+                db.Agregar(new DatoSolicitud { IdSolicitud = idSolicitud, Codigo = DatosSolicitud.CodigoValorDolar, ValorNumero = Math.Round((decimal)dolar, 6) });
+                db.Agregar(new DatoSolicitud { IdSolicitud = idSolicitud, Codigo = DatosSolicitud.CodigoFechaDolar, ValorTexto = fd.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
+                if (d.FechaValorDolar is DateTime fv)
+                    db.Agregar(new DatoSolicitud { IdSolicitud = idSolicitud, Codigo = DatosSolicitud.CodigoFechaValorDolar, ValorTexto = fv.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
+                if (!string.IsNullOrWhiteSpace(d.FuenteDolar))
+                    db.Agregar(new DatoSolicitud { IdSolicitud = idSolicitud, Codigo = DatosSolicitud.CodigoFuenteDolar, ValorTexto = d.FuenteDolar.Trim() });
+            }
             if (UsaPresupuesto(plantilla))
                 foreach (var l in d.Presupuesto)
                     db.Agregar(new LineaPresupuesto
@@ -475,6 +514,8 @@ public class ServicioSolicitudes(IAlmacen db, IRepositorioPlantillas plantillas,
         if (d.MontoSolicitado is null || d.MontoSolicitado <= 0) errores.Add("El monto solicitado debe ser mayor que cero.");
         else if (d.MontoSolicitado > 99_999_999_999_999m) errores.Add("El monto solicitado es demasiado grande.");
         if (d.PlazoMeses is null || d.PlazoMeses < 1 || d.PlazoMeses > PlazoMaximo) errores.Add($"El plazo debe estar entre 1 y {PlazoMaximo} meses.");
+        if (d.FechaDolar is DateTime fd && fd.Date > DateTime.Today) errores.Add("La fecha del dólar no puede ser posterior a hoy.");
+        if (d.ValorDolar is double vd && (!double.IsFinite(vd) || vd <= 0 || vd > 100_000)) errores.Add("El valor del dólar elegido no es válido.");
         if (errores.Count > 0) throw new ErrorNegocio(string.Join(" ", errores));
         return (faena!, instrumento!);
     }
@@ -493,6 +534,10 @@ public class ServicioSolicitudes(IAlmacen db, IRepositorioPlantillas plantillas,
         var nombres = plantilla is null ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             : CamposFormulario(plantilla).GroupBy(v => v.Codigo, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(g => g.Key, g => g.First().Nombre, StringComparer.OrdinalIgnoreCase);
+        nombres[DatosSolicitud.CodigoFechaDolar] = "Fecha del dólar";
+        nombres[DatosSolicitud.CodigoValorDolar] = "Dólar observado usado";
+        nombres[DatosSolicitud.CodigoFechaValorDolar] = "Fecha del valor del dólar";
+        nombres[DatosSolicitud.CodigoFuenteDolar] = "Fuente del dólar";
         foreach (var x in db.Tabla<DatoSolicitud>().Where(x => x.IdSolicitud == s.Id).ToList())
             f[nombres.GetValueOrDefault(x.Codigo, x.Codigo)] = x.ValorNumero is decimal n ? n.ToString("#,##0.######", chile) : x.ValorTexto ?? "";
         var lineas = db.Tabla<LineaPresupuesto>().Where(x => x.IdSolicitud == s.Id).ToList();

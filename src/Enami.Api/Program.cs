@@ -9,6 +9,8 @@ builder.Services.AddOpenApi();
 
 // Misma base de datos que la interfaz web (ConnectionStrings:Enami) y los mismos servicios de dominio.
 builder.Services.AddPersistenciaEnami(builder.Configuration);
+// membrete del dictamen que BOT-03 envía al productor cuando la decisión llega por correo (RF-24)
+builder.Services.AddDictamenEnami(builder.Configuration, builder.Environment.ContentRootPath);
 // cliente para la API oficial del Banco Central (BOT-01)
 builder.Services.AddHttpClient("BancoCentral", c => { c.Timeout = TimeSpan.FromSeconds(30); c.DefaultRequestHeaders.UserAgent.ParseAdd("EnamiEvaluacion/1.0"); });
 

@@ -11,6 +11,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- logo oficial del dictamen en PDF (el mismo archivo de la web) -->
+    <Content Include="..\Enami.Web\wwwroot\img\logo-dictamen.png" Link="wwwroot\img\logo-dictamen.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Enami.Dominio\Enami.Dominio.csproj" />
     <ProjectReference Include="..\Enami.Datos\Enami.Datos.csproj" />
   </ItemGroup>

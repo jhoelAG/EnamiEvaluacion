@@ -6,6 +6,7 @@
 @inject ServicioSolicitudes Servicio
 @inject ServicioFichas Fichas
 @inject IRepositorioParametros Parametros
+@inject ConsultaMercado Mercado
 @inject NavigationManager Nav
 @inject AvisoPendiente Pendiente
 
@@ -271,7 +272,7 @@
                         {
                             <div class="form-text">Capital de riesgo más crédito del presupuesto.</div>
                         }
-                        @if (_dolar is double dolar && _datos.MontoSolicitado is decimal monto && monto > 0)
+                        @if ((_datos.ValorDolar ?? _dolar) is double dolar && _datos.MontoSolicitado is decimal monto && monto > 0)
                         {
                             <div class="form-text">≈ @Formato.Pesos((double)monto * dolar) al dólar de @Formato.Pesos(dolar) (<a href="mercado" target="_blank">ver o corregir</a>)</div>
                         }
@@ -279,6 +280,42 @@
                     <div class="col-md-3">
                         <label class="form-label small" for="plazo">Plazo (meses)</label>
                         <input id="plazo" type="number" min="1" max="@ServicioSolicitudes.PlazoMaximo" step="1" class="form-control form-control-sm" @bind="_datos.PlazoMeses" disabled="@(!_editable)" />
+                    </div>
+                </div>
+                @* Fecha del dólar: el ingeniero elige el día y el dólar observado se consulta al Banco Central *@
+                <div class="row g-2 mt-1 align-items-start">
+                    <div class="col-md-3">
+                        <label class="form-label small" for="fecha-dolar">Fecha del dólar *</label>
+                        <input id="fecha-dolar" type="date" class="form-control form-control-sm" max="@DateTime.Today.ToString("yyyy-MM-dd")"
+                               value="@(_datos.FechaDolar?.ToString("yyyy-MM-dd") ?? "")" @onchange="CambiarFechaDolar" disabled="@(!_editable || _consultandoDolar)" />
+                    </div>
+                    <div class="col-md-9 pt-md-4">
+                        <div class="small" role="status">
+                            @if (_consultandoDolar)
+                            {
+                                <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span><span>Consultando el dólar observado al Banco Central…</span>
+                            }
+                            else if (_datos.ValorDolar is double vd && _datos.FechaValorDolar is DateTime fv)
+                            {
+                                <span>Dólar observado del @fv.ToString("dd-MM-yyyy"): <strong>$ @vd.ToString("#,##0.00", Formato.Chile)</strong> (@(_datos.FuenteDolar ?? "Banco Central de Chile")).</span>
+                                if (_datos.FechaDolar is DateTime fe && fe.Date != fv.Date)
+                                {
+                                    <span class="text-muted"> El @fe.ToString("dd-MM-yyyy") no hubo dólar observado (fin de semana o feriado): se usa el del último día hábil anterior.</span>
+                                }
+                                if (_editable)
+                                {
+                                    <button type="button" class="btn btn-link btn-sm p-0 ms-2 align-baseline" @onclick="UsarUltimoDolar">Usar el último registrado</button>
+                                }
+                            }
+                            else if (_dolarRegistrado is ValorParametro ur)
+                            {
+                                <span class="text-muted">Sin fecha elegida: se usa el último dólar registrado en la plataforma, $ @ur.Valor.ToString("#,##0.00", Formato.Chile) del @((ur.FechaValor ?? ur.Fecha).ToString("dd-MM-yyyy")). Elija una fecha para usar el dólar observado de ese día.</span>
+                            }
+                            @if (_errorDolar is not null)
+                            {
+                                <div class="text-danger">@_errorDolar</div>
+                            }
+                        </div>
                     </div>
                 </div>
             </div>
@@ -478,6 +515,9 @@
     private string? _errorRecurso;
     private bool _puedeRecursos;
     private double? _dolar;
+    private ValorParametro? _dolarRegistrado;
+    private bool _consultandoDolar;
+    private string? _errorDolar;
     private IReadOnlyList<LaborTarifada> _labores = [];
     private HashSet<string> _obligatorias = new(StringComparer.OrdinalIgnoreCase);
     private decimal _tasaTimbres;
@@ -500,7 +540,9 @@
         _instrumentos = Servicio.Instrumentos();
         _labores = Servicio.Labores();
         _puedeRecursos = _usuario.Rol is Roles.Ingeniero or Roles.JefeOficina or Roles.Administrador;
-        _dolar = Parametros.Ultimos().TryGetValue("Dolar", out var dolar) ? dolar.Valor : null;
+        _dolarRegistrado = Parametros.Ultimos().TryGetValue("Dolar", out var dolar) ? dolar : null;
+        _dolar = _dolarRegistrado?.Valor;
+        _errorDolar = null;
         if (Id is null)
         {
             _editable = _usuario.Rol is Roles.Ingeniero or Roles.Administrador;
@@ -531,6 +573,42 @@
             }
             catch (ErrorNegocio) { _resultado = null; }
         }
+    }
+
+    /// <summary>Consulta el dólar observado de la fecha elegida (Banco Central; si no responde, la misma serie desde mindicador.cl).</summary>
+    private async Task CambiarFechaDolar(ChangeEventArgs e)
+    {
+        _errorDolar = null;
+        if (!DateTime.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var fecha))
+        {
+            UsarUltimoDolar();
+            return;
+        }
+        if (fecha.Date > DateTime.Today) { _errorDolar = "La fecha del dólar no puede ser posterior a hoy."; return; }
+        _consultandoDolar = true;
+        StateHasChanged();
+        try
+        {
+            var (valor, notas) = await Mercado.ConsultarFechaAsync("Dolar", fecha);
+            if (valor is null)
+            {
+                _errorDolar = string.Join(" ", notas.DefaultIfEmpty($"No se encontró el dólar observado del {fecha:dd-MM-yyyy}.")) +
+                              " Mientras tanto se usa el último dólar registrado.";
+                _datos.FechaDolar = null; _datos.ValorDolar = null; _datos.FechaValorDolar = null; _datos.FuenteDolar = null;
+                return;
+            }
+            _datos.FechaDolar = fecha.Date;
+            _datos.ValorDolar = valor.Valor;
+            _datos.FechaValorDolar = valor.FechaApi.Date;
+            _datos.FuenteDolar = valor.Origen;
+        }
+        finally { _consultandoDolar = false; }
+    }
+
+    private void UsarUltimoDolar()
+    {
+        _datos.FechaDolar = null; _datos.ValorDolar = null; _datos.FechaValorDolar = null; _datos.FuenteDolar = null;
+        _errorDolar = null;
     }
 
     private void ElegirOpcion(string codigo, ChangeEventArgs e) =>

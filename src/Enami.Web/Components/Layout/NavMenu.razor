@@ -14,18 +14,18 @@
         <div class="grupo-menu">Evaluación</div>
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
-                <span class="bi icono-inicio" aria-hidden="true"></span> Inicio
+                <span class="bi icono-inicio" aria-hidden="true"></span><span class="texto-menu">Inicio</span>
             </NavLink>
         </div>
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="evaluaciones" Match="NavLinkMatch.All">
-                <span class="bi icono-solicitudes" aria-hidden="true"></span> Evaluaciones de proyecto
+                <span class="bi icono-solicitudes" aria-hidden="true"></span><span class="texto-menu">Evaluaciones de proyecto</span>
             </NavLink>
         </div>
         <AuthorizeView Roles="@($"{Roles.Ingeniero},{Roles.Administrador}")">
             <div class="nav-item px-3">
                 <NavLink class="nav-link" href="evaluaciones/nueva">
-                    <span class="bi icono-nueva" aria-hidden="true"></span> Nueva evaluación
+                    <span class="bi icono-nueva" aria-hidden="true"></span><span class="texto-menu">Nueva evaluación</span>
                 </NavLink>
             </div>
         </AuthorizeView>
@@ -33,17 +33,17 @@
         <div class="grupo-menu">Consulta</div>
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="evaluar">
-                <span class="bi icono-simulador" aria-hidden="true"></span> Simulador
+                <span class="bi icono-simulador" aria-hidden="true"></span><span class="texto-menu">Simulador</span>
             </NavLink>
         </div>
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="mercado">
-                <span class="bi icono-mercado" aria-hidden="true"></span> Dólar y minerales
+                <span class="bi icono-mercado" aria-hidden="true"></span><span class="texto-menu">Dólar y minerales</span>
             </NavLink>
         </div>
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="variables">
-                <span class="bi icono-variables" aria-hidden="true"></span> Variables
+                <span class="bi icono-variables" aria-hidden="true"></span><span class="texto-menu">Variables</span>
             </NavLink>
         </div>
 
@@ -51,38 +51,38 @@
             <div class="grupo-menu">Administración</div>
             <div class="nav-item px-3">
                 <NavLink class="nav-link" href="instrumentos">
-                    <span class="bi icono-instrumentos" aria-hidden="true"></span> Instrumentos de fomento
+                    <span class="bi icono-instrumentos" aria-hidden="true"></span><span class="texto-menu">Instrumentos de fomento</span>
                 </NavLink>
             </div>
             <div class="nav-item px-3">
                 <NavLink class="nav-link" href="formulas">
-                    <span class="bi icono-formulas" aria-hidden="true"></span> Editor de fórmulas
+                    <span class="bi icono-formulas" aria-hidden="true"></span><span class="texto-menu">Editor de fórmulas</span>
                 </NavLink>
             </div>
         </AuthorizeView>
         <AuthorizeView Roles="@Roles.Administrador">
             <div class="nav-item px-3">
                 <NavLink class="nav-link" href="usuarios">
-                    <span class="bi icono-usuarios" aria-hidden="true"></span> Usuarios
+                    <span class="bi icono-usuarios" aria-hidden="true"></span><span class="texto-menu">Usuarios</span>
                 </NavLink>
             </div>
             <div class="nav-item px-3">
                 <NavLink class="nav-link" href="planillas">
-                    <span class="bi icono-planillas" aria-hidden="true"></span> Cargar planillas
+                    <span class="bi icono-planillas" aria-hidden="true"></span><span class="texto-menu">Cargar planillas</span>
                 </NavLink>
             </div>
         </AuthorizeView>
         <AuthorizeView Roles="@($"{Roles.Jefatura},{Roles.Subgerente},{Roles.Administrador}")">
             <div class="nav-item px-3">
                 <NavLink class="nav-link" href="indicadores">
-                    <span class="bi icono-indicadores" aria-hidden="true"></span> Indicadores
+                    <span class="bi icono-indicadores" aria-hidden="true"></span><span class="texto-menu">Indicadores</span>
                 </NavLink>
             </div>
         </AuthorizeView>
         <AuthorizeView Roles="@($"{Roles.Jefatura},{Roles.Administrador}")">
             <div class="nav-item px-3">
                 <NavLink class="nav-link" href="auditoria">
-                    <span class="bi icono-auditoria" aria-hidden="true"></span> Auditoría
+                    <span class="bi icono-auditoria" aria-hidden="true"></span><span class="texto-menu">Auditoría</span>
                 </NavLink>
             </div>
         </AuthorizeView>

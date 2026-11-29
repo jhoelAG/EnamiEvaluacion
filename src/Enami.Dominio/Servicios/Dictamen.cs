@@ -38,7 +38,23 @@ public class ServicioDictamen(IAlmacen db, ServicioSolicitudes solicitudes, Serv
     private ColorPdf Acento => ColorPdf.Desde(_o.ColorAcento) ?? ColorPdf.Acento;
 
     /// <summary>Nombre del archivo y su contenido, o null si la evaluación no existe o el usuario no puede verla.</summary>
-    public (string Archivo, byte[] Contenido, string Codigo)? Generar(long idSolicitud, UsuarioSesion usuario, DateTime? ahora = null)
+    public (string Archivo, byte[] Contenido, string Codigo)? Generar(long idSolicitud, UsuarioSesion usuario, DateTime? ahora = null) =>
+        Generar(idSolicitud, usuario, ahora, robot: null);
+
+    /// <summary>
+    /// Dictamen para el envío automático al productor (RF-24): lo emite el robot (BOT-04) con alcance nacional y queda en la
+    /// auditoría a nombre del robot. Solo para evaluaciones resueltas (aprobadas o rechazadas).
+    /// </summary>
+    public (string Archivo, byte[] Contenido, string Codigo)? GenerarParaEnvio(long idSolicitud, DateTime? ahora = null)
+    {
+        var s = db.Tabla<SolicitudCredito>().FirstOrDefault(x => x.Id == idSolicitud);
+        if (s is null || s.Estado is not (EstadosSolicitud.Aprobada or EstadosSolicitud.Rechazada)) return null;
+        if (solicitudes.UltimoResultado(s.Id) is null) return null;
+        var robot = new UsuarioSesion(0, "", "BOT-04 (envío automático al productor)", Roles.Administrador, null, null);
+        return Generar(idSolicitud, robot, ahora, robot: "BOT-04");
+    }
+
+    private (string Archivo, byte[] Contenido, string Codigo)? Generar(long idSolicitud, UsuarioSesion usuario, DateTime? ahora, string? robot)
     {
         var d = solicitudes.Obtener(idSolicitud, usuario);
         if (d is null) return null;
@@ -202,7 +218,8 @@ public class ServicioDictamen(IAlmacen db, ServicioSolicitudes solicitudes, Serv
                   7.5f, false, ColorPdf.Secundario);
 
         var contenido = pdf.Generar();
-        auditoria.Registrar("DICTAMEN_PDF", usuario.Id, s.Id, $"Dictamen en PDF de {s.NroSolicitud} ({estado}); código de verificación {codigo}");
+        auditoria.Registrar("DICTAMEN_PDF", robot is null ? usuario.Id : null, s.Id,
+            $"Dictamen en PDF de {s.NroSolicitud} ({estado}); código de verificación {codigo}" + (robot is null ? "" : "; enviado al productor por correo"), robot);
         return ($"dictamen-{s.NroSolicitud}.pdf", contenido, codigo);
     }
 

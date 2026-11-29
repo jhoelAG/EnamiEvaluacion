@@ -3,7 +3,8 @@
 # Uso:
 #   bash logicapps/crear-bot03.sh conexion              -> crea la conexión de Outlook (luego se autoriza en el portal)
 #   bash logicapps/crear-bot03.sh estado                -> muestra si la conexión ya está autorizada
-#   bash logicapps/crear-bot03.sh flujo [correoPruebas] -> crea el flujo y conecta la web y la API con él
+#   bash logicapps/crear-bot03.sh flujo [correoPruebas] -> crea o actualiza el flujo y conecta la web y la API con él
+#                                                          (si no se indica el correo de pruebas, se conserva el que ya tiene el flujo)
 # La clave de la API y la conexión se leen desde Azure: este archivo no guarda secretos.
 set -euo pipefail
 RG=rg-enami-jhoel
@@ -26,7 +27,12 @@ case "${1:-}" in
     az rest --method get --url "$BASE/Microsoft.Web/connections/outlook?api-version=2016-06-01" --query "properties.statuses[0].status" -o tsv
     ;;
   flujo)
-    export CORREO_PRUEBAS="${2:-}"
+    CORREO_PRUEBAS="${2:-}"
+    if [ -z "$CORREO_PRUEBAS" ]; then
+      CORREO_PRUEBAS=$(az rest --method get --url "$BASE/Microsoft.Logic/workflows/bot03-aprobacion?api-version=2016-06-01" \
+        --query "properties.parameters.correoPruebas.value" -o tsv 2>/dev/null || true)
+    fi
+    export CORREO_PRUEBAS
     export CLAVE=$(az webapp config appsettings list --resource-group $RG --name $API_APP --query "[?name=='ClaveApiRobots'].value" -o tsv)
     export ID_CONEXION="/subscriptions/$SUB/resourceGroups/$RG/providers/Microsoft.Web/connections/outlook" API_OUTLOOK LOC
     CUERPO=$(mktemp)
