@@ -51,6 +51,14 @@ for clave in Mercado__UsuarioBancoCentral Mercado__ClaveBancoCentral; do
   fi
 done
 
+echo "== Clave de la API de los robots =="
+CLAVE=$(az webapp config appsettings list -g $RG -n enami-jhoel-api --query "[?name=='ClaveApiRobots'].value" -o tsv)
+if [ -z "$CLAVE" ] || [ "$CLAVE" = "cambiar-esta-clave" ] || [ ${#CLAVE} -lt 24 ]; then
+  echo "ATENCIÓN: la clave de la API es la de ejemplo o es corta. Pídale a Claude el comando para cambiarla."
+else
+  echo "Clave de la API: propia y de ${#CLAVE} caracteres (no se muestra)."
+fi
+
 echo "== 4/4 Azure SQL =="
 az sql server update -g $RG -n "$SERVIDOR" --minimal-tls-version 1.2 -o none && echo "$SERVIDOR: TLS 1.2 mínimo"
 echo "Listo."

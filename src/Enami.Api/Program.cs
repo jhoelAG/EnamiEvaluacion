@@ -32,9 +32,19 @@ if (!app.Environment.IsDevelopment())
 {
     if (string.IsNullOrWhiteSpace(claveApi))
         throw new InvalidOperationException("Falta ClaveApiRobots: sin clave la API aceptaría cualquier llamada.");
+    if (claveApi == "cambiar-esta-clave")
+        app.Logger.LogWarning("ClaveApiRobots es la clave de ejemplo de appsettings.json: configure una clave propia en Azure.");
     if (flujos.FaltaClaveFirma)
         throw new InvalidOperationException("Falta Flujos:ClaveFirma: sin ella no se pueden verificar las decisiones por correo.");
 }
+// encabezados de seguridad (RNF-03): la API solo entrega JSON y no se muestra dentro de otros sitios
+app.Use(async (ctx, next) =>
+{
+    ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    ctx.Response.Headers["X-Frame-Options"] = "DENY";
+    ctx.Response.Headers["Cache-Control"] = "no-store";
+    await next();
+});
 var robots = app.MapGroup("/api").AddEndpointFilter(async (ctx, next) =>
 {
     if (claveApi.Length > 0 && !FirmaDecision.Iguales(claveApi, ctx.HttpContext.Request.Headers["X-Api-Key"].ToString()))

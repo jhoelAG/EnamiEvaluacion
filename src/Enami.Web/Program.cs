@@ -6,6 +6,7 @@ using Enami.Web.Servicios;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
@@ -35,8 +36,15 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         o.Cookie.Name = "enami.sesion";
         o.Cookie.HttpOnly = true;
         o.Cookie.SameSite = SameSiteMode.Strict;
-        o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+        // fuera de desarrollo la cookie de sesión solo viaja por HTTPS
+        o.Cookie.SecurePolicy = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
     });
+// Claves con que se cifran las cookies de sesión: en Azure App Service se guardan en /home (almacenamiento persistente),
+// para que una nueva publicación o un reinicio no cierre las sesiones abiertas de los usuarios.
+if (Environment.GetEnvironmentVariable("WEBSITE_SITE_NAME") is not null)
+    builder.Services.AddDataProtection()
+        .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(Environment.GetEnvironmentVariable("HOME") ?? "/home", "claves-sesion")))
+        .SetApplicationName("EnamiEvaluacion.Web");
 builder.Services.AddAuthorization();
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddScoped<AuthenticationStateProvider, RevalidacionSesion>();
@@ -81,6 +89,18 @@ if (!app.Environment.IsDevelopment())
     app.UseHttpsRedirection();
 }
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
+// Encabezados de seguridad (RNF-03, OWASP): impiden mostrar la aplicación dentro de otro sitio (clickjacking), que el navegador
+// adivine tipos de archivo y que se filtre la dirección en los enlaces externos, y desactivan permisos que la aplicación no usa.
+app.Use(async (ctx, next) =>
+{
+    var h = ctx.Response.Headers;
+    h["X-Content-Type-Options"] = "nosniff";
+    h["X-Frame-Options"] = "DENY";
+    h["Referrer-Policy"] = "strict-origin-when-cross-origin";
+    h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()";
+    h["Content-Security-Policy"] = "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'";
+    await next();
+});
 
 app.UseAuthentication();
 app.UseAuthorization();
