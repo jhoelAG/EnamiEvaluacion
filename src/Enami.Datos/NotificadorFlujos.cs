@@ -33,6 +33,13 @@ public class OpcionesFlujos
     /// </summary>
     public bool EnviarDictamenProductor { get; set; } = true;
 
+    /// <summary>
+    /// Falso (por defecto): el correo solo avisa y la decisión se toma en la aplicación, con sesión iniciada. Así se evita que
+    /// un escáner de enlaces del correo (por ejemplo, Safe Links de Microsoft Defender), un reenvío o un clic accidental apruebe
+    /// un crédito. La API rechaza las decisiones por correo mientras esté en falso (variable Flujos__DecisionPorCorreo).
+    /// </summary>
+    public bool DecisionPorCorreo { get; set; }
+
     /// <summary>Con el flujo configurado, la clave de firma es obligatoria fuera de desarrollo.</summary>
     public bool FaltaClaveFirma => !string.IsNullOrWhiteSpace(UrlAprobacion) && string.IsNullOrWhiteSpace(ClaveFirma);
 }

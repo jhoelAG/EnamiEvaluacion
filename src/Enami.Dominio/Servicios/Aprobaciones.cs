@@ -11,7 +11,7 @@ public record AdjuntoFlujo(string Nombre, string ContenidoBase64);
 
 /// <summary>
 /// Aviso que la aplicación envía al flujo de aprobación (BOT-03 en Azure Logic Apps):
-/// APROBACION_PENDIENTE = enviar el correo de aprobación al <see cref="Aprobador"/>;
+/// APROBACION_PENDIENTE = avisar por correo al <see cref="Aprobador"/> que tiene una evaluación por decidir en la aplicación;
 /// OBSERVADA = avisar al ingeniero que debe corregir; DICTAMEN = avisar al ingeniero que quedó aprobada o rechazada y
 /// enviar el dictamen en PDF al productor (RF-24); RECORDATORIO = recordar al <see cref="Aprobador"/> una aprobación con el
 /// plazo vencido; ESCALAMIENTO = avisar al superior (<see cref="Aprobador"/>) que <see cref="Responsable"/> no ha decidido (RF-22).
@@ -52,7 +52,7 @@ public record ResultadoAprobacion(string Estado, string Mensaje, IReadOnlyList<E
 /// Aprobación en tres niveles (RF-20 a RF-22, BOT-03): el Ingeniero de Fomento envía la evaluación a revisión (nivel 1),
 /// la revisa el Jefe de Oficina de la faena (nivel 2) y la resuelve el Subgerente (nivel 3). Cada aprobador puede aprobar,
 /// observar (vuelve al ingeniero para corregir) o rechazar. Las decisiones quedan en APROBACION y en la auditoría; se toman
-/// en la aplicación o en el correo de aprobación que envía el flujo de Logic Apps, que las registra por la API.
+/// en la aplicación (el correo de BOT-03 solo avisa; la decisión por correo existe, pero está desactivada por seguridad).
 /// </summary>
 public class ServicioAprobaciones(IAlmacen db, ServicioSolicitudes solicitudes, ServicioAuditoria auditoria)
 {

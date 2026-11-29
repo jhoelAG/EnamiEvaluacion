@@ -87,7 +87,7 @@
                         <button class="btn btn-warning btn-sm" disabled="@_ocupado" @onclick="() => Decidir(ServicioAprobaciones.Observar)">Observar</button>
                         <button class="btn btn-danger btn-sm" disabled="@_ocupado" @onclick="() => Decidir(ServicioAprobaciones.Rechazar)">Rechazar</button>
                     </div>
-                    <div class="form-text">También puede responder desde el correo de aprobación; la decisión queda registrada igual.</div>
+                    <div class="form-text">Por seguridad, las decisiones se toman solo aquí, con su sesión iniciada; el correo únicamente avisa.</div>
                 </div>
             }
             else if (_pendiente is not null)

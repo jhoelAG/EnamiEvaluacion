@@ -128,11 +128,17 @@ robots.MapPost("/formulas/validar", (ValidarFormula f) =>
     return error is null ? Results.Ok(new { valida = true }) : Results.Ok(new { valida = false, error.Mensaje, error.Posicion });
 });
 
-// BOT-03: el flujo de aprobación (Logic App) registra aquí la decisión que el aprobador tomó en el correo
-// («Aprobar», «Observar» o «Rechazar»). Si hay un siguiente nivel, la API avisa al flujo para que envíe el próximo correo.
+// BOT-03: registro de una decisión tomada en el correo. Desactivado por defecto (Flujos:DecisionPorCorreo = false): el correo
+// solo avisa y la decisión se toma en la aplicación con sesión iniciada, para que un escáner de enlaces, un reenvío o un clic
+// accidental no aprueben un crédito. Si se activa, exige el código firmado de la aprobación y el correo del aprobador asignado.
 robots.MapPost("/evaluaciones/{id:long}/decision", async (long id, DecisionFlujo d, ServicioAprobaciones aprobaciones, INotificadorFlujos notificador,
                                                           ServicioAuditoria auditoria) =>
 {
+    if (!flujos.DecisionPorCorreo)
+    {
+        auditoria.Registrar("DECISION_NO_AUTORIZADA", null, id, "Decisión por correo rechazada: las decisiones se toman en la aplicación", robot: "BOT-03");
+        return Results.Json(new { error = "Las decisiones se toman en la aplicación, con sesión iniciada." }, statusCode: StatusCodes.Status403Forbidden);
+    }
     if (string.IsNullOrWhiteSpace(d.Correo) || string.IsNullOrWhiteSpace(d.Decision))
         return Results.BadRequest(new { error = "Faltan el correo del aprobador o la decisión." });
     try
