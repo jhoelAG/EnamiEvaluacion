@@ -144,14 +144,19 @@ app.MapGet("/exportar/evaluaciones", (HttpContext http, ServicioExportacion expo
 
 // Tablero de gestión a Excel, con los filtros de la pantalla (solo los roles que ven el tablero; queda en la auditoría)
 app.MapGet("/exportar/tablero", (HttpContext http, ServicioExportacionTablero exportacion,
-    DateTime? desde, DateTime? hasta, int? oficina, byte? instrumento, int? ingeniero) =>
+    string? desde, string? hasta, string? oficina, string? instrumento, string? ingeniero) =>
 {
     var usuario = http.User.Usuario();
     if (usuario is null) return Results.Unauthorized();
-    var hoy = DateTime.Today;
-    var (d, h) = (desde ?? new DateTime(hoy.Year, 1, 1), hasta ?? hoy);
-    if (h < d) (d, h) = (h, d);
-    var archivo = exportacion.Exportar(usuario, new FiltroTablero(d, h, oficina, instrumento, ingeniero));
+    // los filtros vacíos («todas las oficinas») llegan como texto vacío: se leen a mano para no rechazar la descarga
+    var tHoy = DateTime.Today;
+    var tDesde = DateTime.TryParseExact(desde, "yyyy-MM-dd", null, System.Globalization.DateTimeStyles.None, out var tFd) ? tFd : new DateTime(tHoy.Year, 1, 1);
+    var tHasta = DateTime.TryParseExact(hasta, "yyyy-MM-dd", null, System.Globalization.DateTimeStyles.None, out var tFh) ? tFh : tHoy;
+    if (tHasta < tDesde) (tDesde, tHasta) = (tHasta, tDesde);
+    int? idOficina = int.TryParse(oficina, out var tOf) ? tOf : null;
+    byte? idInstrumento = byte.TryParse(instrumento, out var tIn) ? tIn : null;
+    int? idIngeniero = int.TryParse(ingeniero, out var tIng) ? tIng : null;
+    var archivo = exportacion.Exportar(usuario, new FiltroTablero(tDesde, tHasta, idOficina, idInstrumento, idIngeniero));
     return Results.File(archivo, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"tablero-gestion-{DateTime.Now:yyyy-MM-dd-HHmm}.xlsx");
 }).RequireAuthorization(new Microsoft.AspNetCore.Authorization.AuthorizeAttribute { Roles = $"{Enami.Dominio.Modelo.Roles.Jefatura},{Enami.Dominio.Modelo.Roles.Subgerente},{Enami.Dominio.Modelo.Roles.Administrador}" });
 
