@@ -3,11 +3,11 @@ using Enami.Datos;
 using Enami.Dominio.Servicios;
 using Enami.Web.Components;
 using Enami.Web.Servicios;
+using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.DataProtection;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
 
@@ -69,6 +69,10 @@ builder.Services.AddRateLimiter(o =>
     };
 });
 
+// La cookie del token antifalsificación de los formularios, igual que la de sesión, solo viaja por HTTPS fuera de desarrollo (OWASP ZAP 10011).
+builder.Services.AddAntiforgery(o =>
+    o.Cookie.SecurePolicy = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always);
+
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents()
     .AddHubOptions(o => o.MaximumReceiveMessageSize = 64 * 1024);
@@ -98,7 +102,11 @@ app.Use(async (ctx, next) =>
     h["X-Frame-Options"] = "DENY";
     h["Referrer-Policy"] = "strict-origin-when-cross-origin";
     h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()";
-    h["Content-Security-Policy"] = "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'";
+    // Política de contenido: todo se carga desde el propio sitio; la conexión en vivo de Blazor usa wss al mismo servidor.
+    // 'unsafe-inline' queda en scripts y estilos porque Blazor escribe el mapa de módulos y estilos en línea (riesgo aceptado, ZAP 10055).
+    h["Content-Security-Policy"] = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +
+        $"img-src 'self' data:; font-src 'self'; connect-src 'self' wss://{ctx.Request.Host}; " +
+        "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'";
     await next();
 });
 
@@ -112,20 +120,27 @@ app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
 // Ingreso y salida (formularios de la página de inicio de sesión y del menú)
-app.MapPost("/cuenta/validar", async (HttpContext http, [FromForm] string correo, [FromForm] string clave,
-                                       [FromForm] string? returnUrl, ServicioUsuarios usuarios) =>
+app.MapPost("/cuenta/validar", async (HttpContext http, IAntiforgery antiforgery, ServicioUsuarios usuarios) =>
 {
-    var sesion = usuarios.Autenticar(correo, clave);
+    // El token antifalsificación se valida aquí (y no de forma automática) para que un formulario vencido o una petición sin token
+    // reciban un aviso en la pantalla de ingreso y no un error 500 (OWASP ZAP 90022).
+    if (!http.Request.HasFormContentType || !await antiforgery.IsRequestValidAsync(http))
+        return Results.Redirect("/cuenta/ingresar?error=4");
+    var form = await http.Request.ReadFormAsync();
+    string correo = form["correo"].ToString(), clave = form["clave"].ToString();
+    string? returnUrl = form["returnUrl"].ToString();
+    var sesion = string.IsNullOrWhiteSpace(correo) || string.IsNullOrEmpty(clave) ? null : usuarios.Autenticar(correo, clave);
     if (sesion is null)
     {
-        // con el ingreso bloqueado se informa cuánto falta; si no, el mensaje no dice si el correo existe
-        var bloqueo = usuarios.Bloqueo(correo);
+        // con el ingreso bloqueado se informa cuánto falta; si no, el mensaje no dice si el correo existe.
+        // El correo no se devuelve en la dirección: quedaría en el historial del navegador y en los registros (OWASP ZAP 10024).
+        var bloqueo = string.IsNullOrWhiteSpace(correo) ? null : usuarios.Bloqueo(correo);
         var error = bloqueo is TimeSpan b ? $"2&minutos={Math.Max(1, (int)Math.Ceiling(b.TotalMinutes))}" : "1";
-        return Results.Redirect($"/cuenta/ingresar?error={error}&correo={Uri.EscapeDataString(correo ?? "")}&returnUrl={Uri.EscapeDataString(returnUrl ?? "/")}");
+        return Results.Redirect($"/cuenta/ingresar?error={error}&returnUrl={Uri.EscapeDataString(string.IsNullOrEmpty(returnUrl) ? "/" : returnUrl)}");
     }
     await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, Sesion.Principal(sesion));
     return Results.LocalRedirect(string.IsNullOrEmpty(returnUrl) || !returnUrl.StartsWith('/') || returnUrl.StartsWith("//") ? "/" : returnUrl);
-}).AllowAnonymous().RequireRateLimiting("ingreso");
+}).AllowAnonymous().RequireRateLimiting("ingreso").DisableAntiforgery(); // el token se valida arriba, a mano
 
 app.MapMethods("/cuenta/salir", ["GET", "POST"], async (HttpContext http, string? motivo) =>
 {

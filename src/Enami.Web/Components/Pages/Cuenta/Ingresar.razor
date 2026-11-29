@@ -28,6 +28,10 @@
 {
     <div class="alert alert-warning py-2 small" role="alert">Demasiados intentos de ingreso desde este equipo. Espere un minuto e intente nuevamente.</div>
 }
+@if (Error == 4)
+{
+    <div class="alert alert-warning py-2 small" role="alert">El formulario de ingreso venció. Ingrese nuevamente su correo y contraseña.</div>
+}
 @if (Expirada == 1)
 {
     <div class="alert alert-warning py-2 small" role="alert">La sesión se cerró por inactividad. Ingrese nuevamente.</div>
