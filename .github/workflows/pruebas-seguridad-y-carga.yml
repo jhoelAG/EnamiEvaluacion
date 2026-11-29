@@ -32,6 +32,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Instalar k6
+        uses: grafana/setup-k6-action@v1
       - name: Prueba de carga con k6
         uses: grafana/run-k6-action@v1
         env:

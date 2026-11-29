@@ -1,0 +1,13 @@
+Simulacro de restauración (RNF-10 / SLA-05)
+Servidor: sql-enami-jhoel  Base: EnamiEvaluacion  Copia: EnamiEvaluacion-simulacro
+Punto restaurado (UTC): 2026-11-29T21:40:08Z
+Más antiguo disponible: 2026-11-23T15:55:44+00:00
+Inicio: 29-11-2026 19:40:09
+You have not specified the value for backup storage redundancy
+    which will default to source's backup storage redundancy.
+    To learn more about Azure Paired Regions visit https://aka.ms/azure-ragrs-regions.
+Fin:    29-11-2026 19:46:19
+Estado de la copia: Online
+Duración de la restauración: 6 min 10 s  (meta RTO: 4 horas hábiles)
+Pérdida de datos máxima: los cambios posteriores al punto restaurado (meta RPO: 24 horas)
+Copia eliminada.
