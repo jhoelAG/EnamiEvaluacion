@@ -49,6 +49,7 @@ public static class RegistroPersistencia
         s.AddScoped<ServicioIndicadores>();
         s.AddScoped<ServicioGestion>();
         s.AddScoped<ServicioExportacion>();
+        s.AddScoped<ServicioExportacionTablero>();
         s.AddScoped<ServicioDictamen>();
         // RF-22: plazos de aprobación (sección «Plazos»: Activo, HorasRecordatorio, HorasEscalamiento)
         s.AddSingleton(config.GetSection("Plazos").Get<OpcionesPlazos>() ?? new OpcionesPlazos());
@@ -176,6 +177,83 @@ public static class RegistroPersistencia
         log.LogInformation("Esquema revisado: tablas y columnas de los sprints 4 y 5 presentes.");
     }
 
+    /// <summary>
+    /// Vistas de solo lectura para análisis propio (Power BI o Excel «Obtener datos»), en el esquema «reportes».
+    /// No incluyen contraseñas, RUT, correos ni teléfonos. Un usuario lector con permiso solo sobre este esquema
+    /// (scripts/powerbi-lector.sql) puede consultarlas sin ver las tablas ni modificar datos. CREATE OR ALTER las mantiene al día.
+    /// </summary>
+    private static void CrearVistasReportes(EnamiDbContext contexto, ILogger log)
+    {
+        if (!contexto.Database.IsSqlServer()) return;
+        try
+        {
+            foreach (var sql in SqlVistasReportes) contexto.Database.ExecuteSqlRaw(sql);
+            log.LogInformation("Vistas de reportes (esquema reportes) actualizadas.");
+        }
+        catch (Exception ex)
+        {
+            // las vistas son un apoyo para el análisis: si fallan, la aplicación sigue funcionando
+            log.LogWarning("No se pudieron crear las vistas de reportes: {Mensaje}", ex.Message);
+        }
+    }
+
+    private static readonly string[] SqlVistasReportes =
+    [
+        "IF SCHEMA_ID(N'reportes') IS NULL EXEC(N'CREATE SCHEMA reportes AUTHORIZATION dbo');",
+        """
+        CREATE OR ALTER VIEW reportes.vw_evaluaciones AS
+        SELECT s.id_solicitud, s.nro_solicitud,
+               s.fecha_ingreso, CAST(s.fecha_ingreso AS date) AS dia_ingreso,
+               DATEFROMPARTS(YEAR(s.fecha_ingreso), MONTH(s.fecha_ingreso), 1) AS mes_ingreso,
+               s.estado, s.fecha_dictamen, DATEFROMPARTS(YEAR(s.fecha_dictamen), MONTH(s.fecha_dictamen), 1) AS mes_dictamen,
+               s.monto_solicitado, s.plazo_meses,
+               i.nombre_instrumento AS instrumento,
+               o.nombre_oficina AS oficina, o.region AS region_oficina,
+               c.nombre_comuna AS comuna_faena,
+               f.codigo_faena, f.nombre_faena,
+               p.tipo_productor, p.nivel_cumplimiento,
+               u.nombre_completo AS ingeniero,
+               cr.codigo_causal, cr.descripcion AS causal_rechazo, cr.tipo_causal,
+               (SELECT COUNT(*) FROM APROBACION a WHERE a.id_solicitud = s.id_solicitud AND a.decision = 'OBSERVADA') AS veces_observada,
+               (SELECT TOP 1 r.van FROM RESULTADO_EVALUACION r WHERE r.id_solicitud = s.id_solicitud ORDER BY r.fecha_calculo DESC) AS van_ultimo_calculo
+        FROM SOLICITUD_CREDITO s
+        JOIN FAENA f ON f.id_faena = s.id_faena
+        JOIN PRODUCTOR p ON p.id_productor = f.id_productor
+        JOIN INSTRUMENTO_FOMENTO i ON i.id_instrumento = s.id_instrumento
+        JOIN USUARIO u ON u.id_usuario = s.id_ingeniero
+        LEFT JOIN OFICINA o ON o.id_oficina = f.id_oficina
+        LEFT JOIN COMUNA c ON c.id_comuna = f.id_comuna
+        LEFT JOIN CAUSAL_RECHAZO cr ON cr.id_causal = s.id_causal;
+        """,
+        """
+        CREATE OR ALTER VIEW reportes.vw_aprobaciones AS
+        SELECT a.id_aprobacion, a.id_solicitud, s.nro_solicitud,
+               r.nombre_rol AS nivel, r.nivel_aprobacion, u.nombre_completo AS aprobador,
+               a.fecha_asignacion, a.fecha_decision, a.decision,
+               DATENAME(weekday, a.fecha_decision) AS dia_semana_decision,
+               CASE WHEN a.fecha_decision IS NULL THEN NULL
+                    ELSE CAST(DATEDIFF(minute, a.fecha_asignacion, a.fecha_decision) / 60.0 AS decimal(10,1)) END AS horas_corridas
+        FROM APROBACION a
+        JOIN SOLICITUD_CREDITO s ON s.id_solicitud = a.id_solicitud
+        JOIN USUARIO u ON u.id_usuario = a.id_usuario
+        JOIN ROL r ON r.id_rol = u.id_rol;
+        """,
+        """
+        CREATE OR ALTER VIEW reportes.vw_mercado AS
+        SELECT fecha, fecha_valor, codigo_variable AS variable, valor, fuente
+        FROM PARAMETRO_ECONOMICO;
+        """,
+        """
+        CREATE OR ALTER VIEW reportes.vw_resultados AS
+        SELECT r.id_resultado, r.id_solicitud, s.nro_solicitud, s.estado, r.fecha_calculo, r.van, pc.version AS version_plantilla,
+               i.nombre_instrumento AS instrumento
+        FROM RESULTADO_EVALUACION r
+        JOIN SOLICITUD_CREDITO s ON s.id_solicitud = r.id_solicitud
+        JOIN PLANTILLA_CALCULO pc ON pc.id_plantilla = r.id_plantilla
+        JOIN INSTRUMENTO_FOMENTO i ON i.id_instrumento = pc.id_instrumento;
+        """,
+    ];
+
     /// <summary>La auditoría es de solo inserción: un trigger rechaza cualquier UPDATE o DELETE sobre AUDITORIA.</summary>
     private const string SqlAuditoriaSoloInsercion = """
         IF OBJECT_ID(N'TR_AUDITORIA_solo_insercion', N'TR') IS NULL
@@ -272,6 +350,7 @@ public static class RegistroPersistencia
                 {
                     if (contexto.Database.EnsureCreated()) log.LogInformation("Base de datos creada con las tablas del modelo.");
                     else ActualizarEsquema(contexto, log);
+                    CrearVistasReportes(contexto, log);
                     break;
                 }
                 catch (Exception ex) when (intento < 6)

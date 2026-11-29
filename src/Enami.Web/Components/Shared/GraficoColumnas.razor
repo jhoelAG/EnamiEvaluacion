@@ -1,5 +1,6 @@
 @* Columnas apiladas por categoría (por ejemplo, evaluaciones aprobadas y rechazadas por mes). Leyenda arriba,
-   total sobre cada columna, eje con valores redondos, grilla tenue, 2 px de separación entre segmentos y el detalle al pasar el mouse. *@
+   total sobre cada columna, eje con valores redondos, grilla tenue, 2 px de separación entre segmentos y el detalle al pasar el mouse.
+   Si se indica AlElegir, cada columna se puede seleccionar con un clic. *@
 <div>
     @if (Series.Count > 1)
     {
@@ -21,7 +22,14 @@
         }
         @for (int i = 0; i < Categorias.Count; i++)
         {
+            int indice = i;
             double banda = (Ancho - Izq - 4) / Categorias.Count, cx = Izq + banda * i + banda / 2, w = Math.Min(28, banda * 0.55);
+            if (AlElegir.HasDelegate)
+            {
+                @* zona de clic de toda la columna (detrás de las barras): elegir un mes filtra el tablero por ese mes *@
+                <rect x="@N(Izq + banda * i)" y="@N(Arriba)" width="@N(banda)" height="@N(Alto - Arriba)" fill="@(Elegida == i ? Graficos.Grilla : "transparent")"
+                      fill-opacity="@(Elegida == i ? "0.6" : "1")" style="cursor:pointer" @onclick="() => AlElegir.InvokeAsync(indice)"><title>@Categorias[i]: ver solo este mes</title></rect>
+            }
             double baseY = Y(0), total = Series.Sum(s => s.Valores[i]);
             int ultima = Enumerable.Range(0, Series.Count).LastOrDefault(k => Series[k].Valores[i] > 0, -1);
             for (int k = 0; k < Series.Count; k++)
@@ -34,12 +42,12 @@
                 if (k == ultima && visible > 4)
                 {
                     // extremo redondeado (4 px) arriba y base recta
-                    <rect x="@N(cx - w / 2)" y="@N(y)" width="@N(w)" height="@N(visible)" rx="4" fill="@Series[k].Color"><title>@titulo</title></rect>
-                    <rect x="@N(cx - w / 2)" y="@N(y + 4)" width="@N(w)" height="@N(visible - 4)" fill="@Series[k].Color"><title>@titulo</title></rect>
+                    <rect x="@N(cx - w / 2)" y="@N(y)" width="@N(w)" height="@N(visible)" rx="4" fill="@Series[k].Color" style="@Cursor" @onclick="() => Elegir(indice)"><title>@titulo</title></rect>
+                    <rect x="@N(cx - w / 2)" y="@N(y + 4)" width="@N(w)" height="@N(visible - 4)" fill="@Series[k].Color" style="@Cursor" @onclick="() => Elegir(indice)"><title>@titulo</title></rect>
                 }
                 else
                 {
-                    <rect x="@N(cx - w / 2)" y="@N(y + (k == ultima ? 0 : 2))" width="@N(w)" height="@N(visible)" fill="@Series[k].Color"><title>@titulo</title></rect>
+                    <rect x="@N(cx - w / 2)" y="@N(y + (k == ultima ? 0 : 2))" width="@N(w)" height="@N(visible)" fill="@Series[k].Color" style="@Cursor" @onclick="() => Elegir(indice)"><title>@titulo</title></rect>
                 }
                 baseY = y;
             }
@@ -57,6 +65,12 @@
     [Parameter, EditorRequired] public IReadOnlyList<SerieGrafico> Series { get; set; } = [];
     [Parameter] public string Titulo { get; set; } = "";
     [Parameter] public int Alto { get; set; } = 220;
+    /// <summary>Opcional: al hacer clic en una columna se informa su posición (por ejemplo, para filtrar por ese mes).</summary>
+    [Parameter] public EventCallback<int> AlElegir { get; set; }
+    /// <summary>Columna destacada (la elegida), o -1.</summary>
+    [Parameter] public int Elegida { get; set; } = -1;
+    private string Cursor => AlElegir.HasDelegate ? "cursor:pointer" : "";
+    private Task Elegir(int i) => AlElegir.HasDelegate ? AlElegir.InvokeAsync(i) : Task.CompletedTask;
     private const double Ancho = 640, Izq = 34, Arriba = 18, Abajo = 24;
     private (double Tope, double Paso) _escala;
 

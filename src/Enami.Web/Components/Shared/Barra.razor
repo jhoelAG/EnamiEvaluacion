@@ -1,6 +1,8 @@
 @* Fila de una lista de barras (ranking o medidor): nombre y valor arriba, barra proporcional (0 a 100) abajo.
    La pista es un tono suave del mismo color; el extremo de la barra es redondeado. *@
-<div class="mb-2" title="@Etiqueta: @Texto">
+<div class="mb-2 @(AlElegir.HasDelegate ? "barra-elegible" : "") @(Activa ? "barra-activa" : "")" title="@Titulo"
+     role="@(AlElegir.HasDelegate ? "button" : null)" tabindex="@(AlElegir.HasDelegate ? "0" : null)"
+     @onclick="Elegir" @onkeydown="Tecla">
     <div class="d-flex justify-content-between gap-2 small">
         <span class="text-truncate">@Etiqueta</span>
         <span class="text-nowrap fw-semibold">@Texto</span>
@@ -16,4 +18,11 @@
     [Parameter] public string Texto { get; set; } = "";
     [Parameter] public string Color { get; set; } = Graficos.Turquesa;
     [Parameter] public string Pista { get; set; } = Graficos.TurquesaSuave;
+    /// <summary>Opcional: la fila se puede elegir con un clic o con Enter (por ejemplo, para filtrar el tablero).</summary>
+    [Parameter] public EventCallback AlElegir { get; set; }
+    [Parameter] public bool Activa { get; set; }
+
+    private string Titulo => $"{Etiqueta}: {Texto}" + (AlElegir.HasDelegate ? " (clic para filtrar)" : "");
+    private Task Elegir() => AlElegir.HasDelegate ? AlElegir.InvokeAsync() : Task.CompletedTask;
+    private Task Tecla(KeyboardEventArgs e) => e.Key is "Enter" or " " ? Elegir() : Task.CompletedTask;
 }

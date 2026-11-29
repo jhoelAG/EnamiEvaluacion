@@ -6,10 +6,13 @@ using System.Xml;
 namespace Enami.Dominio.Exportacion;
 
 /// <summary>
-/// Escribe una planilla Excel (.xlsx) de una hoja, sin librerías externas (RF-29). Es la contraparte de LectorXlsx:
+/// Escribe una planilla Excel (.xlsx) de una o varias hojas, sin librerías externas (RF-29). Es la contraparte de LectorXlsx:
 /// textos como textos compartidos, montos con separador de miles y fechas como fechas de Excel, para que se puedan ordenar y filtrar.
 /// La primera fila (encabezados) queda en negrita, fija al desplazarse y con filtros.
 /// </summary>
+/// <summary>Una hoja del libro: nombre, encabezados, filas y, opcionalmente, el ancho de cada columna.</summary>
+public record HojaXlsx(string Nombre, IReadOnlyList<string> Encabezados, IEnumerable<IReadOnlyList<object?>> Filas, IReadOnlyList<double>? Anchos = null);
+
 public static class EscritorXlsx
 {
     private const string NsMain = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -18,8 +21,13 @@ public static class EscritorXlsx
     // estilos (cellXfs): 0 normal, 1 encabezado en negrita, 2 número con miles, 3 fecha y hora
     private const int EstiloEncabezado = 1, EstiloNumero = 2, EstiloFecha = 3;
 
-    public static byte[] Escribir(string nombreHoja, IReadOnlyList<string> encabezados, IEnumerable<IReadOnlyList<object?>> filas, IReadOnlyList<double>? anchos = null)
+    public static byte[] Escribir(string nombreHoja, IReadOnlyList<string> encabezados, IEnumerable<IReadOnlyList<object?>> filas, IReadOnlyList<double>? anchos = null) =>
+        EscribirLibro([new HojaXlsx(nombreHoja, encabezados, filas, anchos)]);
+
+    /// <summary>Escribe un libro con varias hojas (por ejemplo, el tablero: resumen, detalle y cada análisis en su hoja).</summary>
+    public static byte[] EscribirLibro(IReadOnlyList<HojaXlsx> hojas)
     {
+        if (hojas.Count == 0) throw new ArgumentException("El libro necesita al menos una hoja.", nameof(hojas));
         var compartidos = new List<string>();
         var indice = new Dictionary<string, int>();
         int Compartido(string texto)
@@ -31,8 +39,11 @@ public static class EscritorXlsx
         using var memoria = new MemoryStream();
         using (var zip = new ZipArchive(memoria, ZipArchiveMode.Create, leaveOpen: true))
         {
+            for (int h = 0; h < hojas.Count; h++)
+            {
+            var (encabezados, filas, anchos) = (hojas[h].Encabezados, hojas[h].Filas, hojas[h].Anchos);
             int nFilas = 1;
-            Parte(zip, "xl/worksheets/sheet1.xml", x =>
+            Parte(zip, $"xl/worksheets/sheet{h + 1}.xml", x =>
             {
                 x.WriteStartElement("worksheet", NsMain);
                 x.WriteStartElement("sheetViews"); x.WriteStartElement("sheetView"); x.WriteAttributeString("workbookViewId", "0");
@@ -62,6 +73,7 @@ public static class EscritorXlsx
                 x.WriteEndElement();
                 x.WriteEndElement();
             });
+            }
             Parte(zip, "xl/sharedStrings.xml", x =>
             {
                 x.WriteStartElement("sst", NsMain);
@@ -80,11 +92,17 @@ public static class EscritorXlsx
             {
                 x.WriteStartElement("workbook", NsMain);
                 x.WriteAttributeString("xmlns", "r", null, NsRel);
-                x.WriteStartElement("sheets"); x.WriteStartElement("sheet");
-                x.WriteAttributeString("name", nombreHoja.Length > 31 ? nombreHoja[..31] : nombreHoja);
-                x.WriteAttributeString("sheetId", "1");
-                x.WriteAttributeString("id", NsRel, "rId1");
-                x.WriteEndElement(); x.WriteEndElement();
+                x.WriteStartElement("sheets");
+                var usados = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                for (int h = 0; h < hojas.Count; h++)
+                {
+                    x.WriteStartElement("sheet");
+                    x.WriteAttributeString("name", NombreHoja(hojas[h].Nombre, h, usados));
+                    x.WriteAttributeString("sheetId", (h + 1).ToString(CultureInfo.InvariantCulture));
+                    x.WriteAttributeString("id", NsRel, $"rId{h + 1}");
+                    x.WriteEndElement();
+                }
+                x.WriteEndElement();
                 x.WriteEndElement();
             });
             Parte(zip, "xl/styles.xml", x =>
@@ -118,9 +136,10 @@ public static class EscritorXlsx
             Parte(zip, "xl/_rels/workbook.xml.rels", x =>
             {
                 x.WriteStartElement("Relationships", NsPkgRel);
-                Relacion(x, "rId1", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet", "worksheets/sheet1.xml");
-                Relacion(x, "rId2", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles", "styles.xml");
-                Relacion(x, "rId3", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings", "sharedStrings.xml");
+                for (int h = 0; h < hojas.Count; h++)
+                    Relacion(x, $"rId{h + 1}", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet", $"worksheets/sheet{h + 1}.xml");
+                Relacion(x, $"rId{hojas.Count + 1}", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles", "styles.xml");
+                Relacion(x, $"rId{hojas.Count + 2}", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings", "sharedStrings.xml");
                 x.WriteEndElement();
             });
             Parte(zip, "_rels/.rels", x =>
@@ -135,7 +154,8 @@ public static class EscritorXlsx
                 Tipo(x, "Default", "Extension", "rels", "application/vnd.openxmlformats-package.relationships+xml");
                 Tipo(x, "Default", "Extension", "xml", "application/xml");
                 Tipo(x, "Override", "PartName", "/xl/workbook.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml");
-                Tipo(x, "Override", "PartName", "/xl/worksheets/sheet1.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml");
+                for (int h = 0; h < hojas.Count; h++)
+                    Tipo(x, "Override", "PartName", $"/xl/worksheets/sheet{h + 1}.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml");
                 Tipo(x, "Override", "PartName", "/xl/styles.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml");
                 Tipo(x, "Override", "PartName", "/xl/sharedStrings.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml");
                 x.WriteEndElement();
@@ -175,6 +195,17 @@ public static class EscritorXlsx
             x.WriteEndElement();
         }
         x.WriteEndElement();
+    }
+
+    /// <summary>Nombre válido y único para Excel: sin los caracteres \ / ? * [ ] :, de 31 caracteres como máximo.</summary>
+    private static string NombreHoja(string nombre, int posicion, HashSet<string> usados)
+    {
+        var limpio = new string(nombre.Where(c => c is not ('\\' or '/' or '?' or '*' or '[' or ']' or ':')).ToArray()).Trim();
+        if (limpio.Length == 0) limpio = $"Hoja {posicion + 1}";
+        if (limpio.Length > 31) limpio = limpio[..31];
+        var unico = limpio;
+        for (int n = 2; !usados.Add(unico); n++) unico = (limpio.Length > 27 ? limpio[..27] : limpio) + $" ({n})";
+        return unico;
     }
 
     /// <summary>Letra de la columna: 0 → A, 25 → Z, 26 → AA.</summary>

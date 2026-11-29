@@ -4,13 +4,15 @@
 @inject ServicioIndicadores Servicio
 @inject ServicioCatalogos Catalogos
 @inject ServicioGestion Gestion
+@inject OpcionesPlazos Plazos
 
 <PageTitle>Tablero de gestión · Evaluación Fomento</PageTitle>
 
+@* Encabezado: título, período y exportación *@
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
     <div>
         <h1 class="h3 mb-0">Tablero de gestión</h1>
-        <div class="text-muted small">Evaluaciones de proyectos de fomento · @_desde.ToString("dd-MM-yyyy") al @_hasta.ToString("dd-MM-yyyy") · @NombreOficina</div>
+        <div class="text-muted small">Evaluaciones de proyectos de fomento · @_desde.ToString("dd-MM-yyyy") al @_hasta.ToString("dd-MM-yyyy")</div>
     </div>
     <div class="d-flex flex-wrap align-items-end gap-2">
         <div class="btn-group btn-group-sm" role="group" aria-label="Período">
@@ -20,214 +22,485 @@
         </div>
         <input type="date" class="form-control form-control-sm" style="width:auto" aria-label="Desde" @bind="_desde" @bind:after="FechasManuales" />
         <input type="date" class="form-control form-control-sm" style="width:auto" aria-label="Hasta" @bind="_hasta" @bind:after="FechasManuales" />
-        <select class="form-select form-select-sm" style="width:auto" aria-label="Oficina" @bind="_oficina" @bind:after="Calcular">
+        <a class="btn btn-sm btn-outline-secondary" href="@UrlExportar" download title="Descarga un Excel con una hoja por análisis, con los filtros que se ven en pantalla">
+            Exportar a Excel
+        </a>
+    </div>
+</div>
+
+@* Barra de filtros *@
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-body py-2 d-flex flex-wrap align-items-center gap-2">
+        <span class="small text-muted fw-semibold me-1">Filtros</span>
+        <select class="form-select form-select-sm filtro" aria-label="Oficina" @bind="_oficina" @bind:after="CambiarOficina">
             <option value="">Todas las oficinas</option>
             @foreach (var o in _oficinas)
             {
                 <option value="@o.Id">@o.Nombre</option>
             }
         </select>
+        <select class="form-select form-select-sm filtro" aria-label="Instrumento" @bind="_instrumento" @bind:after="Calcular">
+            <option value="">Todos los instrumentos</option>
+            @foreach (var i in _instrumentos)
+            {
+                <option value="@i.Id">@i.Nombre</option>
+            }
+        </select>
+        <select class="form-select form-select-sm filtro" aria-label="Ingeniero" @bind="_ingeniero" @bind:after="Calcular">
+            <option value="">Todos los ingenieros</option>
+            @foreach (var i in _ingenieros)
+            {
+                <option value="@i.Id">@i.Nombre</option>
+            }
+        </select>
+        @if (HayFiltros)
+        {
+            <div class="d-flex flex-wrap gap-1 ms-1">
+                @if (_oficina != "") { <button class="chip" @onclick='() => Quitar("oficina")' title="Quitar filtro">@NombreOficina <span aria-hidden="true">×</span></button> }
+                @if (_instrumento != "") { <button class="chip" @onclick='() => Quitar("instrumento")' title="Quitar filtro">@NombreInstrumento <span aria-hidden="true">×</span></button> }
+                @if (_ingeniero != "") { <button class="chip" @onclick='() => Quitar("ingeniero")' title="Quitar filtro">@NombreIngeniero <span aria-hidden="true">×</span></button> }
+                <button class="btn btn-link btn-sm p-0 ms-1" @onclick="LimpiarFiltros">Limpiar todo</button>
+            </div>
+        }
+        <span class="small text-muted ms-auto d-none d-lg-inline">Consejo: haga clic en un mes, un instrumento o un ingeniero para filtrar.</span>
     </div>
 </div>
 
 @if (_r is { } r && _g is { } g)
 {
-    @* 1. Resumen del período *@
+    @* Cifras principales: cada una lleva a la pestaña que la explica *@
     <div class="row g-3 mb-3">
-        <Cifra Etiqueta="Evaluaciones ingresadas" Valor="@_ingresadas.ToString("N0", Formato.Chile)" Detalle="registradas en el período" />
-        <Cifra Etiqueta="Aprobadas" Valor="@_aprobadas.ToString("N0", Formato.Chile)" Color="@Graficos.Turquesa"
-               Detalle="@DetalleAprobadas" />
-        <Cifra Etiqueta="Rechazadas" Valor="@_rechazadas.ToString("N0", Formato.Chile)" Color="@Graficos.Naranjo"
-               Detalle="@DetalleRechazadas" />
-        <Cifra Etiqueta="Monto aprobado" Valor="@Formato.Dolares((double)_monto)" Detalle="suma de los créditos aprobados" />
+        <div class="col-6 col-md-4 col-xl-2">
+            <button class="cifra" @onclick='() => _tab = "detalle"'>
+                <span class="etiqueta">Ingresadas</span>
+                <span class="valor">@_ingresadas.ToString("N0", Formato.Chile)</span>
+                <span class="detalle">en el período</span>
+            </button>
+        </div>
+        <div class="col-6 col-md-4 col-xl-2">
+            <button class="cifra" @onclick='() => _tab = "proceso"' style="--acento:@Graficos.Naranjo">
+                <span class="etiqueta">En curso hoy</span>
+                <span class="valor">@g.EnCurso.Sum(e => e.Cantidad).ToString("N0", Formato.Chile)</span>
+                <span class="detalle">@Formato.Dolares((double)g.EnCurso.Sum(e => e.Monto)) en trámite</span>
+            </button>
+        </div>
+        <div class="col-6 col-md-4 col-xl-2">
+            <button class="cifra" @onclick='() => _tab = "resumen"' style="--acento:@Graficos.Turquesa">
+                <span class="etiqueta">Tasa de aprobación</span>
+                <span class="valor">@(_aprobadas + _rechazadas == 0 ? "—" : Pct(100.0 * _aprobadas / (_aprobadas + _rechazadas)))</span>
+                <span class="detalle">@_aprobadas aprobadas · @_rechazadas rechazadas</span>
+            </button>
+        </div>
+        <div class="col-6 col-md-4 col-xl-2">
+            <button class="cifra" @onclick='() => _tab = "proceso"'>
+                <span class="etiqueta">Tiempo de tramitación</span>
+                <span class="valor">@(g.HorasPromedioTramitacion is double hTram ? hTram.ToString("N1", Formato.Chile) + " h" : "—")</span>
+                <span class="detalle">hábiles, del ingreso al dictamen</span>
+            </button>
+        </div>
+        <div class="col-6 col-md-4 col-xl-2">
+            <button class="cifra" @onclick='() => { _tab = "detalle"; _soloObservadas = true; _pagina = 1; }'>
+                <span class="etiqueta">Tasa de reproceso</span>
+                <span class="valor">@Pct(g.TasaReproceso)</span>
+                <span class="detalle">@g.ResueltasConObservacion resueltas con observación</span>
+            </button>
+        </div>
+        <div class="col-6 col-md-4 col-xl-2">
+            <button class="cifra" @onclick='() => _tab = "resumen"'>
+                <span class="etiqueta">Monto aprobado</span>
+                <span class="valor">@Formato.Dolares((double)_monto)</span>
+                <span class="detalle">suma de los créditos aprobados</span>
+            </button>
+        </div>
     </div>
 
-    @* 2. Evolución y causales *@
-    <div class="row g-3 mb-3">
-        <div class="col-lg-8">
-            <div class="card border-0 shadow-sm h-100"><div class="card-body">
-                <h2 class="h6 mb-2">Evaluaciones resueltas por mes</h2>
-                @if (_aprobadas + _rechazadas == 0) { <p class="text-muted small mb-0">No hay evaluaciones aprobadas ni rechazadas en el período.</p> }
-                else
-                {
-                    <GraficoColumnas Categorias="_meses" Series="_seriesMes" Titulo="Evaluaciones aprobadas y rechazadas por mes" />
-                }
-                <details class="small mt-2">
-                    <summary class="text-muted">Ver datos por mes y oficina</summary>
-                    <table class="table table-sm tabla-compacta align-middle mt-2 mb-0">
-                        <thead><tr><th>Mes</th><th>Oficina</th><th class="text-end">Ingresadas</th><th class="text-end">Aprobadas</th><th class="text-end">Rechazadas</th><th class="text-end">Tasa de aprobación</th></tr></thead>
-                        <tbody>
-                            @foreach (var f in g.PorMesYOficina)
+    @* Pestañas *@
+    <ul class="nav nav-tabs mb-3" role="tablist">
+        @foreach (var (clave, nombre) in Pestanas)
+        {
+            <li class="nav-item" role="presentation">
+                <button class="nav-link @(_tab == clave ? "active" : "")" role="tab" aria-selected="@(_tab == clave)" @onclick="() => _tab = clave">@nombre</button>
+            </li>
+        }
+    </ul>
+
+    if (_tab == "resumen")
+    {
+        <div class="row g-3 mb-3">
+            <div class="col-lg-8">
+                <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                    <div class="d-flex justify-content-between align-items-baseline">
+                        <h2 class="h6 mb-2">Evaluaciones resueltas por mes</h2>
+                        <span class="small text-muted">Clic en un mes para verlo solo</span>
+                    </div>
+                    @if (_aprobadas + _rechazadas == 0) { <p class="text-muted small mb-0">No hay evaluaciones aprobadas ni rechazadas en el período.</p> }
+                    else
+                    {
+                        <GraficoColumnas Categorias="_meses" Series="_seriesMes" Titulo="Evaluaciones aprobadas y rechazadas por mes" AlElegir="ElegirMes" Elegida="@MesElegido" />
+                    }
+                    <details class="small mt-2">
+                        <summary class="text-muted">Ver datos por mes y oficina</summary>
+                        <table class="table table-sm tabla-compacta align-middle mt-2 mb-0">
+                            <thead><tr><th>Mes</th><th>Oficina</th><th class="text-end">Ingresadas</th><th class="text-end">Aprobadas</th><th class="text-end">Rechazadas</th><th class="text-end">Tasa de aprobación</th></tr></thead>
+                            <tbody>
+                                @foreach (var f in g.PorMesYOficina)
+                                {
+                                    <tr><td>@f.Mes.ToString("MMM yyyy", Formato.Chile)</td><td>@f.Oficina</td><td class="text-end">@f.Ingresadas</td>
+                                        <td class="text-end">@f.Aprobadas</td><td class="text-end">@f.Rechazadas</td><td class="text-end">@(f.TasaAprobacion is double t ? Pct(t) : "—")</td></tr>
+                                }
+                            </tbody>
+                        </table>
+                    </details>
+                </div></div>
+            </div>
+            <div class="col-lg-4">
+                <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                    <h2 class="h6 mb-3">Principales causales de rechazo</h2>
+                    @if (g.Causales.Count == 0) { <p class="text-muted small mb-0">No hay rechazos en el período.</p> }
+                    else
+                    {
+                        var max = g.Causales.Max(c => c.Veces);
+                        foreach (var c in g.Causales)
+                        {
+                            <Barra Etiqueta="@($"{c.Codigo} · {c.Descripcion}")" Ancho="@(100.0 * c.Veces / max)" Texto="@($"{c.Veces.ToString(Formato.Chile)} · {Pct(c.Porcentaje)}")"
+                                   Color="@Graficos.Naranjo" Pista="@Graficos.NaranjoSuave" />
+                        }
+                    }
+                </div></div>
+            </div>
+        </div>
+        <div class="row g-3 mb-3">
+            <div class="col-lg-7">
+                <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                    <div class="d-flex justify-content-between align-items-baseline">
+                        <h2 class="h6 mb-3">Monto aprobado por instrumento</h2>
+                        <span class="small text-muted">Clic para filtrar</span>
+                    </div>
+                    @if (g.MontoPorInstrumento.Count == 0) { <p class="text-muted small mb-0">No hay créditos aprobados en el período.</p> }
+                    else
+                    {
+                        var max = (double)g.MontoPorInstrumento.Max(m => m.Monto);
+                        foreach (var m in g.MontoPorInstrumento)
+                        {
+                            var id = IdInstrumento(m.Grupo);
+                            <Barra Etiqueta="@m.Grupo" Ancho="@(max == 0 ? 0 : 100.0 * (double)m.Monto / max)" Activa="@(id is not null && _instrumento == id.ToString())"
+                                   Texto="@($"{Formato.Dolares((double)m.Monto)} · {Pct(m.Porcentaje)} · {m.Evaluaciones} eval.")" AlElegir="() => FiltrarInstrumento(id)" />
+                        }
+                    }
+                </div></div>
+            </div>
+            <div class="col-lg-5">
+                <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                    <h2 class="h6 mb-3">Monto aprobado por tipo de productor</h2>
+                    @if (g.MontoPorTipoProductor.Count == 0) { <p class="text-muted small mb-0">No hay créditos aprobados en el período.</p> }
+                    else
+                    {
+                        <div class="d-flex" style="height:28px;gap:2px" role="img" aria-label="@AriaTipoProductor">
+                            @foreach (var (m, nro) in g.MontoPorTipoProductor.Select((m, k) => (m, k)))
                             {
-                                <tr><td>@f.Mes.ToString("MMM yyyy", Formato.Chile)</td><td>@f.Oficina</td><td class="text-end">@f.Ingresadas</td>
-                                    <td class="text-end">@f.Aprobadas</td><td class="text-end">@f.Rechazadas</td><td class="text-end">@(f.TasaAprobacion is double t ? Pct(t) : "—")</td></tr>
+                                <div class="d-flex align-items-center px-2 small fw-semibold text-white" title="@m.Grupo: @Formato.Dolares((double)m.Monto)"
+                                     style="flex:@Graficos.N(Math.Max(m.Porcentaje, 0.1)) 1 0;border-radius:4px;background:@(nro == 0 ? Graficos.Turquesa : Graficos.Naranjo)">
+                                    @if (m.Porcentaje >= 12) { @Pct(m.Porcentaje) }
+                                </div>
+                            }
+                        </div>
+                        <div class="d-flex flex-wrap gap-3 small mt-2">
+                            @foreach (var (m, nro) in g.MontoPorTipoProductor.Select((m, k) => (m, k)))
+                            {
+                                <span class="d-inline-flex align-items-center gap-1"><span style="width:10px;height:10px;border-radius:2px;display:inline-block;background:@(nro == 0 ? Graficos.Turquesa : Graficos.Naranjo)"></span>@m.Grupo · @Formato.Dolares((double)m.Monto) · @m.Evaluaciones eval.</span>
+                            }
+                        </div>
+                    }
+                </div></div>
+            </div>
+        </div>
+    }
+    else if (_tab == "proceso")
+    {
+        <div class="card border-0 shadow-sm mb-3"><div class="card-body">
+            <h2 class="h6 mb-1">Evaluaciones en curso hoy</h2>
+            <p class="small text-muted mb-3">Dónde está cada evaluación sin dictamen y hace cuántas horas hábiles espera en esa etapa. En naranjo, las etapas donde alguna supera el plazo de recordatorio (@Plazos.HorasRecordatorio h hábiles).</p>
+            @if (g.EnCurso.Count == 0) { <p class="text-muted small mb-0">No hay evaluaciones en curso con estos filtros.</p> }
+            else
+            {
+                <div class="pipeline">
+                    @foreach (var etapa in g.EnCurso)
+                    {
+                        var atrasada = etapa.Orden >= 3 && etapa.HorasMaxima >= Plazos.HorasRecordatorio;
+                        <div class="etapa @(atrasada ? "atrasada" : "")">
+                            <div class="nombre">@etapa.Etapa</div>
+                            <div class="cantidad">@etapa.Cantidad</div>
+                            <div class="small">@Formato.Dolares((double)etapa.Monto)</div>
+                            <div class="small text-muted">Espera promedio @etapa.HorasPromedio.ToString("N1", Formato.Chile) h</div>
+                            @if (etapa.IdMasAntigua is long idMas)
+                            {
+                                <div class="small">La que más espera: <a href="evaluaciones/@idMas">@etapa.NroMasAntigua</a> (@etapa.HorasMaxima.ToString("N1", Formato.Chile) h)</div>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        </div></div>
+        <div class="row g-3 mb-3">
+            <div class="col-lg-7">
+                <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                    <h2 class="h6 mb-1">¿Dónde se demora la aprobación?</h2>
+                    <p class="small text-muted">Horas hábiles promedio desde que la evaluación llega a cada nivel hasta que decide (decisiones del período).</p>
+                    @if (g.PorNivel.Count == 0) { <p class="text-muted small mb-0">No hay decisiones en el período.</p> }
+                    else
+                    {
+                        var max = g.PorNivel.Max(n => n.HorasPromedio);
+                        foreach (var n in g.PorNivel)
+                        {
+                            <Barra Etiqueta="@n.Nivel" Ancho="@(max == 0 ? 0 : 100 * n.HorasPromedio / max)" Texto="@TextoNivel(n)" />
+                        }
+                    }
+                </div></div>
+            </div>
+            <div class="col-lg-5">
+                <div class="card border-0 shadow-sm h-100"><div class="card-body">
+                    <h2 class="h6 mb-3">Calidad del primer envío</h2>
+                    <div class="d-flex align-items-baseline gap-2">
+                        <span class="fs-2 fw-semibold">@Pct(g.TasaReproceso)</span>
+                        <span class="small text-muted">de las resueltas fue observada y tuvo que corregirse</span>
+                    </div>
+                    <p class="small text-muted mt-2 mb-2">Mientras más baja, mejor preparada llega la evaluación al aprobador. Cada observación suma una vuelta más al proceso.</p>
+                    <button class="btn btn-sm btn-outline-primary" @onclick='() => { _tab = "detalle"; _soloObservadas = true; _pagina = 1; }'>Ver las evaluaciones observadas</button>
+                </div></div>
+            </div>
+        </div>
+    }
+    else if (_tab == "equipo")
+    {
+        <div class="card border-0 shadow-sm mb-3"><div class="card-body">
+            <div class="d-flex justify-content-between align-items-baseline">
+                <h2 class="h6 mb-1">Resultados por ingeniero de fomento</h2>
+                <span class="small text-muted">Clic en un nombre para filtrar todo el tablero</span>
+            </div>
+            <p class="small text-muted">Ingresadas en el período y resueltas en el período. Sirve para repartir la carga y detectar dónde hace falta apoyo, no para comparar personas sin contexto.</p>
+            @if (g.PorIngeniero.Count == 0) { <p class="text-muted small mb-0">No hay evaluaciones en el período.</p> }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm tabla-compacta align-middle mb-0">
+                        <thead><tr><th>Ingeniero</th><th class="text-end">Ingresadas</th><th class="text-end">Aprobadas</th><th class="text-end">Rechazadas</th>
+                            <th style="min-width:9rem">Tasa de aprobación</th><th class="text-end">Tramitación promedio</th><th style="min-width:9rem">Reproceso</th></tr></thead>
+                        <tbody>
+                            @foreach (var f in g.PorIngeniero)
+                            {
+                                <tr class="fila-elegible @(_ingeniero == f.IdIngeniero.ToString() ? "table-active" : "")" @onclick="() => FiltrarIngeniero(f.IdIngeniero)">
+                                    <td><button class="btn btn-link btn-sm p-0 text-start">@f.Nombre</button></td>
+                                    <td class="text-end">@f.Ingresadas</td><td class="text-end">@f.Aprobadas</td><td class="text-end">@f.Rechazadas</td>
+                                    <td>@Medidor(f.TasaAprobacion, Graficos.Turquesa, Graficos.TurquesaSuave)</td>
+                                    <td class="text-end">@(f.HorasPromedio is double hIng ? hIng.ToString("N1", Formato.Chile) + " h" : "—")</td>
+                                    <td>@Medidor(f.TasaReproceso, Graficos.Naranjo, Graficos.NaranjoSuave)</td>
+                                </tr>
                             }
                         </tbody>
                     </table>
-                </details>
-            </div></div>
-        </div>
-        <div class="col-lg-4">
-            <div class="card border-0 shadow-sm h-100"><div class="card-body">
-                <h2 class="h6 mb-3">Principales causales de rechazo</h2>
-                @if (g.Causales.Count == 0) { <p class="text-muted small mb-0">No hay rechazos en el período.</p> }
-                else
-                {
-                    var max = g.Causales.Max(c => c.Veces);
-                    foreach (var c in g.Causales)
-                    {
-                        <Barra Etiqueta="@($"{c.Codigo} · {c.Descripcion}")" Ancho="@(100.0 * c.Veces / max)" Texto="@c.Veces.ToString(Formato.Chile)"
-                               Color="@Graficos.Naranjo" Pista="@Graficos.NaranjoSuave" />
-                    }
-                }
-            </div></div>
-        </div>
-    </div>
-
-    @* 3. Montos y demora *@
-    <div class="row g-3 mb-4">
-        <div class="col-lg-6">
-            <div class="card border-0 shadow-sm h-100"><div class="card-body">
-                <h2 class="h6 mb-3">Monto aprobado por instrumento</h2>
-                @if (g.MontoPorInstrumento.Count == 0) { <p class="text-muted small mb-0">No hay créditos aprobados en el período.</p> }
-                else
-                {
-                    var max = (double)g.MontoPorInstrumento.Max(m => m.Monto);
-                    foreach (var m in g.MontoPorInstrumento)
-                    {
-                        <Barra Etiqueta="@m.Grupo" Ancho="@(max == 0 ? 0 : 100.0 * (double)m.Monto / max)" Texto="@($"{Formato.Dolares((double)m.Monto)} · {Pct(m.Porcentaje)}")" />
-                    }
-                    <h3 class="h6 mt-4 mb-2">Por tipo de productor</h3>
-                    <div class="d-flex" style="height:28px;gap:2px" role="img" aria-label="@AriaTipoProductor">
-                        @foreach (var (m, nro) in g.MontoPorTipoProductor.Select((m, k) => (m, k)))
-                        {
-                            <div class="d-flex align-items-center px-2 small fw-semibold text-white" title="@m.Grupo: @Formato.Dolares((double)m.Monto)"
-                                 style="flex:@Graficos.N(Math.Max(m.Porcentaje, 0.1)) 1 0;border-radius:4px;background:@(nro == 0 ? Graficos.Turquesa : Graficos.Naranjo)">
-                                @if (m.Porcentaje >= 12) { @Pct(m.Porcentaje) }
-                            </div>
-                        }
-                    </div>
-                    <div class="d-flex flex-wrap gap-3 small mt-1">
-                        @foreach (var (m, nro) in g.MontoPorTipoProductor.Select((m, k) => (m, k)))
-                        {
-                            <span class="d-inline-flex align-items-center gap-1"><span style="width:10px;height:10px;border-radius:2px;display:inline-block;background:@(nro == 0 ? Graficos.Turquesa : Graficos.Naranjo)"></span>@m.Grupo · @Formato.Dolares((double)m.Monto)</span>
-                        }
-                    </div>
-                }
-            </div></div>
-        </div>
-        <div class="col-lg-6">
-            <div class="card border-0 shadow-sm h-100"><div class="card-body">
-                <h2 class="h6 mb-1">¿Dónde se demora la aprobación?</h2>
-                <p class="small text-muted">Horas hábiles promedio desde que la evaluación llega a cada nivel hasta que decide.</p>
-                @if (g.PorNivel.Count == 0) { <p class="text-muted small mb-0">No hay decisiones en el período.</p> }
-                else
-                {
-                    var max = g.PorNivel.Max(n => n.HorasPromedio);
-                    foreach (var n in g.PorNivel)
-                    {
-                        <Barra Etiqueta="@n.Nivel" Ancho="@(max == 0 ? 0 : 100 * n.HorasPromedio / max)"
-                               Texto="@TextoNivel(n)" />
-                    }
-                }
-                <div class="mt-3 pt-2 border-top small">
-                    <span class="text-muted">Tiempo total promedio, del ingreso al dictamen:</span>
-                    <b>@TextoTpe</b>
                 </div>
-            </div></div>
+            }
+        </div></div>
+    }
+    else if (_tab == "detalle")
+    {
+        var lista = Filtradas(g.Detalle);
+        var paginas = Math.Max(1, (int)Math.Ceiling(lista.Count / (double)PorPagina));
+        var pagina = lista.Skip((Math.Min(_pagina, paginas) - 1) * PorPagina).Take(PorPagina).ToList();
+        <div class="card border-0 shadow-sm mb-3"><div class="card-body">
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                <h2 class="h6 mb-0 me-2">Evaluaciones del período</h2>
+                <input class="form-control form-control-sm" style="max-width:16rem" placeholder="Buscar N.º, oficina, ingeniero…" aria-label="Buscar"
+                       @bind="_busqueda" @bind:event="oninput" @bind:after="() => _pagina = 1" />
+                <div class="btn-group btn-group-sm" role="group" aria-label="Estado">
+                    @foreach (var (estado, nombre) in Estados)
+                    {
+                        <button class="btn @(_estado == estado ? "btn-secondary" : "btn-outline-secondary")" @onclick="() => { _estado = estado; _pagina = 1; }">@nombre</button>
+                    }
+                </div>
+                <div class="form-check form-switch small mb-0">
+                    <input class="form-check-input" type="checkbox" id="soloObs" @bind="_soloObservadas" @bind:after="() => _pagina = 1" />
+                    <label class="form-check-label" for="soloObs">Solo observadas</label>
+                </div>
+                <span class="small text-muted ms-auto">@lista.Count de @g.Detalle.Count evaluaciones · monto @Formato.Dolares((double)lista.Sum(f => f.Monto))</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover tabla-compacta align-middle mb-0">
+                    <thead><tr>
+                        @foreach (var (col, titulo, derecha) in Columnas)
+                        {
+                            <th class="@(derecha ? "text-end" : "")" aria-sort="@(_orden == col ? (_desc ? "descending" : "ascending") : "none")">
+                                <button class="btn btn-link btn-sm p-0 text-reset fw-semibold text-decoration-none" @onclick="() => Ordenar(col)">
+                                    @titulo @(_orden == col ? (_desc ? "▼" : "▲") : "")
+                                </button>
+                            </th>
+                        }
+                    </tr></thead>
+                    <tbody>
+                        @foreach (var f in pagina)
+                        {
+                            <tr>
+                                <td><a href="evaluaciones/@f.Id">@f.Nro</a></td>
+                                <td>@f.Ingreso.ToString("dd-MM-yyyy")</td>
+                                <td><EstadoSolicitud Estado="@f.Estado" /></td>
+                                <td>@f.Oficina</td>
+                                <td class="text-truncate" style="max-width:14rem" title="@f.Instrumento">@f.Instrumento</td>
+                                <td>@f.Ingeniero</td>
+                                <td class="text-end">@Formato.Dolares((double)f.Monto)</td>
+                                <td class="text-end">@(f.HorasTramitacion is double hDet ? hDet.ToString("N1", Formato.Chile) : "—")</td>
+                                <td class="text-end">@(f.VecesObservada == 0 ? "—" : f.VecesObservada.ToString())</td>
+                            </tr>
+                        }
+                        @if (lista.Count == 0)
+                        {
+                            <tr><td colspan="9" class="text-muted small">No hay evaluaciones con estos filtros.</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <Paginador Pagina="@Math.Min(_pagina, paginas)" Paginas="paginas" Cambio="p => _pagina = p" />
+        </div></div>
+    }
+    else if (_tab == "kpi")
+    {
+        <p class="small text-muted mb-2">Indicadores clave (KPI) con los que se mide si la plataforma cumple sus objetivos (sección 4.1 del informe).
+            Estos cuatro se filtran por período y oficina.</p>
+        <div class="row g-3 mb-3">
+            <Tarjeta Nombre="Tiempo promedio de tramitación" Valor="@ValorTpe"
+                     Descripcion="Horas hábiles desde el ingreso hasta el dictamen." Meta="33 % menos que con la planilla Excel"
+                     Base="@BaseTpe" TextoSinEstado="Línea base en F3" />
+            <Tarjeta Nombre="Errores en datos de mercado" Valor="@Pct(r.Tep)" Estado="@(r.Tep is double p ? (bool?)(p <= ServicioIndicadores.MetaTep) : null)"
+                     Descripcion="Evaluaciones calculadas con un dólar o cobre desactualizado." Meta="0 %"
+                     Base="@BaseTep" />
+            <Tarjeta Nombre="Evaluaciones con registro completo" Valor="@Pct(r.Itr)" Estado="@(r.Itr is double i ? (bool?)(i >= ServicioIndicadores.MetaItr) : null)"
+                     Descripcion="Con cada decisión, su causal y su auditoría." Meta="100 %"
+                     Base="@BaseItr" />
+            <Tarjeta Nombre="Mercado actualizado automáticamente" Valor="@Pct(r.Iam)" Estado="@(r.Iam is double a ? (bool?)(a >= ServicioIndicadores.MetaIam) : null)"
+                     Descripcion="Días hábiles con dólar y cobre cargados solos antes de las 09:30." Meta="95 % o más"
+                     Base="@BaseIam" />
         </div>
-    </div>
 
-    @* 4. Desempeño del sistema (KPI) *@
-    <h2 class="h5 mb-1">Desempeño del sistema</h2>
-    <p class="small text-muted mb-2">Indicadores clave (KPI) con los que se mide si la plataforma cumple sus objetivos.</p>
-    <div class="row g-3 mb-3">
-        <Tarjeta Nombre="Tiempo promedio de tramitación" Valor="@ValorTpe"
-                 Descripcion="Horas hábiles desde el ingreso hasta el dictamen." Meta="33 % menos que con la planilla Excel"
-                 Base="@BaseTpe" TextoSinEstado="Línea base en F3" />
-        <Tarjeta Nombre="Errores en datos de mercado" Valor="@Pct(r.Tep)" Estado="@(r.Tep is double p ? (bool?)(p <= ServicioIndicadores.MetaTep) : null)"
-                 Descripcion="Evaluaciones calculadas con un dólar o cobre desactualizado." Meta="0 %"
-                 Base="@BaseTep" />
-        <Tarjeta Nombre="Evaluaciones con registro completo" Valor="@Pct(r.Itr)" Estado="@(r.Itr is double i ? (bool?)(i >= ServicioIndicadores.MetaItr) : null)"
-                 Descripcion="Con cada decisión, su causal y su auditoría." Meta="100 %"
-                 Base="@BaseItr" />
-        <Tarjeta Nombre="Mercado actualizado automáticamente" Valor="@Pct(r.Iam)" Estado="@(r.Iam is double a ? (bool?)(a >= ServicioIndicadores.MetaIam) : null)"
-                 Descripcion="Días hábiles con dólar y cobre cargados solos antes de las 09:30." Meta="95 % o más"
-                 Base="@BaseIam" />
-    </div>
-
-    <details class="mb-2">
-        <summary class="small text-muted">Ver el detalle de los indicadores (TPE, TEP, ITR e IAM)</summary>
-        <div class="row g-3 mt-1">
-            <div class="col-lg-6">
-                <h3 class="h6">Tiempo de tramitación (TPE)</h3>
-                <table class="table table-sm tabla-compacta">
-                    <thead><tr><th>Evaluación</th><th>Dictamen</th><th>Ingreso</th><th>Dictamen</th><th class="text-end">Horas hábiles</th></tr></thead>
-                    <tbody>
-                        @foreach (var f in r.DetalleTpe)
-                        {
-                            <tr><td><a href="evaluaciones/@f.Id">@f.Nro</a></td><td>@ServicioExportacion.NombreEstado(f.Estado)</td><td>@f.Ingreso.ToString("dd-MM HH:mm")</td>
-                                <td>@f.Dictamen.ToString("dd-MM HH:mm")</td><td class="text-end">@f.HorasHabiles.ToString("N1", Formato.Chile)</td></tr>
-                        }
-                    </tbody>
-                </table>
+        <details class="mb-2">
+            <summary class="small text-muted">Ver el detalle de los indicadores (TPE, TEP, ITR e IAM)</summary>
+            <div class="row g-3 mt-1">
+                <div class="col-lg-6">
+                    <h3 class="h6">Tiempo de tramitación (TPE)</h3>
+                    <table class="table table-sm tabla-compacta">
+                        <thead><tr><th>Evaluación</th><th>Dictamen</th><th>Ingreso</th><th>Dictamen</th><th class="text-end">Horas hábiles</th></tr></thead>
+                        <tbody>
+                            @foreach (var f in r.DetalleTpe)
+                            {
+                                <tr><td><a href="evaluaciones/@f.Id">@f.Nro</a></td><td>@ServicioExportacion.NombreEstado(f.Estado)</td><td>@f.Ingreso.ToString("dd-MM HH:mm")</td>
+                                    <td>@f.Dictamen.ToString("dd-MM HH:mm")</td><td class="text-end">@f.HorasHabiles.ToString("N1", Formato.Chile)</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <div class="col-lg-6">
+                    <h3 class="h6">Datos de mercado usados (TEP)</h3>
+                    <table class="table table-sm tabla-compacta">
+                        <thead><tr><th>Evaluación</th><th>Último cálculo</th><th>Resultado</th></tr></thead>
+                        <tbody>
+                            @foreach (var f in r.DetalleTep)
+                            {
+                                <tr><td><a href="evaluaciones/@f.Id">@f.Nro</a></td><td>@f.FechaCalculo.ToString("dd-MM HH:mm")</td><td>@(f.Problema ?? "Dólar y cobre vigentes")</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <div class="col-lg-6">
+                    <h3 class="h6">Registro de cada dictamen (ITR)</h3>
+                    <table class="table table-sm tabla-compacta">
+                        <thead><tr><th>Evaluación</th><th>Dictamen</th><th>Registro</th></tr></thead>
+                        <tbody>
+                            @foreach (var f in r.DetalleItr)
+                            {
+                                <tr><td><a href="evaluaciones/@f.Id">@f.Nro</a></td><td>@ServicioExportacion.NombreEstado(f.Estado)</td><td>@(f.Trazable ? "Completo" : string.Join("; ", f.Faltas))</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <div class="col-lg-6">
+                    <h3 class="h6">Actualización diaria del mercado (IAM)</h3>
+                    <table class="table table-sm tabla-compacta">
+                        <thead><tr><th>Día</th><th>Dólar</th><th>Cobre</th><th>Antes de 09:30</th></tr></thead>
+                        <tbody>
+                            @foreach (var f in r.DetalleIam)
+                            {
+                                <tr><td>@f.Dia.ToString("ddd dd-MM", Formato.Chile)</td><td>@Hora(f.Dolar)</td><td>@Hora(f.Cobre)</td><td>@(f.Cumple ? "✓ Sí" : "✗ No")</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
             </div>
-            <div class="col-lg-6">
-                <h3 class="h6">Datos de mercado usados (TEP)</h3>
-                <table class="table table-sm tabla-compacta">
-                    <thead><tr><th>Evaluación</th><th>Último cálculo</th><th>Resultado</th></tr></thead>
-                    <tbody>
-                        @foreach (var f in r.DetalleTep)
-                        {
-                            <tr><td><a href="evaluaciones/@f.Id">@f.Nro</a></td><td>@f.FechaCalculo.ToString("dd-MM HH:mm")</td><td>@(f.Problema ?? "Dólar y cobre vigentes")</td></tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
-            <div class="col-lg-6">
-                <h3 class="h6">Registro de cada dictamen (ITR)</h3>
-                <table class="table table-sm tabla-compacta">
-                    <thead><tr><th>Evaluación</th><th>Dictamen</th><th>Registro</th></tr></thead>
-                    <tbody>
-                        @foreach (var f in r.DetalleItr)
-                        {
-                            <tr><td><a href="evaluaciones/@f.Id">@f.Nro</a></td><td>@ServicioExportacion.NombreEstado(f.Estado)</td><td>@(f.Trazable ? "Completo" : string.Join("; ", f.Faltas))</td></tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
-            <div class="col-lg-6">
-                <h3 class="h6">Actualización diaria del mercado (IAM)</h3>
-                <table class="table table-sm tabla-compacta">
-                    <thead><tr><th>Día</th><th>Dólar</th><th>Cobre</th><th>Antes de 09:30</th></tr></thead>
-                    <tbody>
-                        @foreach (var f in r.DetalleIam)
-                        {
-                            <tr><td>@f.Dia.ToString("ddd dd-MM", Formato.Chile)</td><td>@Hora(f.Dolar)</td><td>@Hora(f.Cobre)</td><td>@(f.Cumple ? "✓ Sí" : "✗ No")</td></tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </details>
+        </details>
+    }
+    else if (_tab == "analisis")
+    {
+        <div class="card border-0 shadow-sm mb-3"><div class="card-body">
+            <h2 class="h6">¿Necesita responder una pregunta que el tablero no tiene?</h2>
+            <p class="small mb-2">Hay dos caminos, sin pedir cambios al sistema y sin tocar los datos:</p>
+            <ol class="small mb-3">
+                <li class="mb-2"><b>Excel:</b> el botón <i>Exportar a Excel</i> descarga lo que ve en pantalla (con los filtros aplicados) en un libro con una hoja por análisis:
+                    resumen, evaluaciones, por mes y oficina, en curso, por ingeniero, montos, causales y demora por nivel. Cada hoja trae filtros para ordenar y agrupar.</li>
+                <li><b>Power BI (o Excel con «Obtener datos»):</b> la base de datos tiene vistas de <b>solo lectura</b> pensadas para análisis, en el esquema <code>reportes</code>.
+                    Un usuario lector solo puede consultar esas vistas: no ve contraseñas, RUT ni correos, y no puede modificar nada.</li>
+            </ol>
+            <table class="table table-sm tabla-compacta mb-2">
+                <thead><tr><th>Vista</th><th>Una fila por</th><th>Para preguntas como</th></tr></thead>
+                <tbody>
+                    <tr><td><code>reportes.vw_evaluaciones</code></td><td>evaluación</td><td>¿Qué comuna pide más crédito? ¿Cuánto se aprueba por plazo o por tipo de productor?</td></tr>
+                    <tr><td><code>reportes.vw_aprobaciones</code></td><td>decisión de un aprobador</td><td>¿Qué día de la semana se decide más rápido? ¿Quién observa más?</td></tr>
+                    <tr><td><code>reportes.vw_mercado</code></td><td>valor diario de mercado</td><td>¿Cómo se movió el dólar el mes en que se aprobó cada crédito?</td></tr>
+                    <tr><td><code>reportes.vw_resultados</code></td><td>resultado de un cálculo</td><td>¿Qué VAN promedio tienen las aprobadas frente a las rechazadas?</td></tr>
+                </tbody>
+            </table>
+            <p class="small text-muted mb-0">La conexión la configura el administrador con el script <code>scripts/powerbi-lector.sql</code> y la guía <code>scripts/POWERBI.md</code>.</p>
+        </div></div>
+    }
 }
 
 @code {
+    private const int PorPagina = 15;
+    private static readonly (string, string)[] Pestanas =
+        [("resumen", "Resumen"), ("proceso", "Proceso y plazos"), ("equipo", "Equipo"), ("detalle", "Detalle"), ("kpi", "Indicadores del sistema"), ("analisis", "Análisis propio")];
+    private static readonly (string, string)[] Estados =
+        [("", "Todas"), (EstadosSolicitud.Aprobada, "Aprobadas"), (EstadosSolicitud.Rechazada, "Rechazadas"), ("CURSO", "En curso")];
+    private static readonly (string, string, bool)[] Columnas =
+        [("nro", "N.º", false), ("ingreso", "Ingreso", false), ("estado", "Estado", false), ("oficina", "Oficina", false), ("instrumento", "Instrumento", false),
+         ("ingeniero", "Ingeniero", false), ("monto", "Monto", true), ("horas", "Horas hábiles", true), ("obs", "Observada", true)];
+
     private DateTime _desde, _hasta;
-    private string _oficina = "", _periodo = "anio";
+    private string _oficina = "", _instrumento = "", _ingeniero = "", _periodo = "anio", _tab = "resumen";
+    private string _busqueda = "", _estado = "", _orden = "ingreso";
+    private bool _desc = true, _soloObservadas;
+    private int _pagina = 1;
     private IReadOnlyList<Oficina> _oficinas = [];
+    private IReadOnlyList<InstrumentoFomento> _instrumentos = [];
+    private IReadOnlyList<(int Id, string Nombre)> _ingenieros = [];
     private ResultadoIndicadores? _r;
     private ResultadoGestion? _g;
     private int _ingresadas, _aprobadas, _rechazadas;
     private decimal _monto;
+    private List<DateTime> _mesesFecha = [];
     private List<string> _meses = [];
     private List<SerieGrafico> _seriesMes = [];
 
-    private string NombreOficina => int.TryParse(_oficina, out var o) ? _oficinas.FirstOrDefault(x => x.Id == o)?.Nombre ?? "" : "Todas las oficinas";
+    private int? IdOficinaSel => int.TryParse(_oficina, out var o) ? o : null;
+    private byte? IdInstrumentoSel => byte.TryParse(_instrumento, out var i) ? i : null;
+    private int? IdIngenieroSel => int.TryParse(_ingeniero, out var u) ? u : null;
+    private bool HayFiltros => _oficina != "" || _instrumento != "" || _ingeniero != "";
+    private string NombreOficina => _oficinas.FirstOrDefault(x => x.Id == IdOficinaSel)?.Nombre ?? "";
+    private string NombreInstrumento => _instrumentos.FirstOrDefault(x => x.Id == IdInstrumentoSel)?.Nombre ?? "";
+    private string NombreIngeniero => _ingenieros.FirstOrDefault(x => x.Id == IdIngenieroSel).Nombre ?? "";
+    private string UrlExportar =>
+        $"exportar/tablero?desde={_desde:yyyy-MM-dd}&hasta={_hasta:yyyy-MM-dd}&oficina={_oficina}&instrumento={_instrumento}&ingeniero={_ingeniero}";
 
     protected override void OnInitialized()
     {
         _oficinas = Catalogos.Oficinas();
+        _instrumentos = Catalogos.Instrumentos();
+        _ingenieros = Gestion.Ingenieros();
         Periodo("anio");
     }
 
@@ -251,12 +524,95 @@
         Calcular();
     }
 
+    private void CambiarOficina()
+    {
+        _ingenieros = Gestion.Ingenieros(IdOficinaSel);
+        if (IdIngenieroSel is int u && _ingenieros.All(i => i.Id != u)) _ingeniero = "";
+        Calcular();
+    }
+
+    private void Quitar(string filtro)
+    {
+        if (filtro == "oficina") { _oficina = ""; CambiarOficina(); return; }
+        if (filtro == "instrumento") _instrumento = "";
+        if (filtro == "ingeniero") _ingeniero = "";
+        Calcular();
+    }
+
+    private void LimpiarFiltros()
+    {
+        _oficina = _instrumento = _ingeniero = "";
+        _ingenieros = Gestion.Ingenieros();
+        Calcular();
+    }
+
+    private void FiltrarInstrumento(byte? id)
+    {
+        if (id is null) return;
+        _instrumento = _instrumento == id.ToString() ? "" : id.ToString()!;
+        Calcular();
+    }
+
+    private void FiltrarIngeniero(int id)
+    {
+        _ingeniero = _ingeniero == id.ToString() ? "" : id.ToString();
+        Calcular();
+    }
+
+    private void ElegirMes(int i)
+    {
+        if (i < 0 || i >= _mesesFecha.Count) return;
+        var mes = _mesesFecha[i];
+        _periodo = "";
+        _desde = mes;
+        _hasta = mes.AddMonths(1).AddDays(-1);
+        Calcular();
+    }
+
+    private int MesElegido => _periodo == "" && _desde.Day == 1 && _hasta == _desde.AddMonths(1).AddDays(-1) ? _mesesFecha.IndexOf(_desde) : -1;
+
+    private byte? IdInstrumento(string nombre) => _instrumentos.FirstOrDefault(i => i.Nombre == nombre)?.Id;
+
+    private void Ordenar(string col)
+    {
+        if (_orden == col) _desc = !_desc;
+        else { _orden = col; _desc = col is "ingreso" or "monto" or "horas" or "obs"; }
+        _pagina = 1;
+    }
+
+    private List<FilaEvaluacionTablero> Filtradas(IReadOnlyList<FilaEvaluacionTablero> todas)
+    {
+        IEnumerable<FilaEvaluacionTablero> q = todas;
+        if (_estado == "CURSO") q = q.Where(f => f.Estado is not (EstadosSolicitud.Aprobada or EstadosSolicitud.Rechazada));
+        else if (_estado != "") q = q.Where(f => f.Estado == _estado);
+        if (_soloObservadas) q = q.Where(f => f.VecesObservada > 0);
+        if (!string.IsNullOrWhiteSpace(_busqueda))
+        {
+            var t = _busqueda.Trim();
+            q = q.Where(f => f.Nro.Contains(t, StringComparison.OrdinalIgnoreCase) || f.Oficina.Contains(t, StringComparison.OrdinalIgnoreCase)
+                             || f.Ingeniero.Contains(t, StringComparison.OrdinalIgnoreCase) || f.Instrumento.Contains(t, StringComparison.OrdinalIgnoreCase));
+        }
+        Func<FilaEvaluacionTablero, object?> clave = _orden switch
+        {
+            "nro" => f => f.Nro,
+            "estado" => f => f.Estado,
+            "oficina" => f => f.Oficina,
+            "instrumento" => f => f.Instrumento,
+            "ingeniero" => f => f.Ingeniero,
+            "monto" => f => f.Monto,
+            "horas" => f => f.HorasTramitacion ?? -1,
+            "obs" => f => f.VecesObservada,
+            _ => f => f.Ingreso
+        };
+        return (_desc ? q.OrderByDescending(clave) : q.OrderBy(clave)).ToList();
+    }
+
     private void Calcular()
     {
         if (_hasta < _desde) (_desde, _hasta) = (_hasta, _desde);
-        int? oficina = int.TryParse(_oficina, out var o) ? o : null;
-        _r = Servicio.Calcular(_desde, _hasta, oficina);
-        _g = Gestion.Calcular(_desde, _hasta, oficina);
+        _r = Servicio.Calcular(_desde, _hasta, IdOficinaSel);
+        _g = Gestion.Calcular(_desde, _hasta, IdOficinaSel, IdInstrumentoSel, IdIngenieroSel);
+        _pagina = 1;
 
         _ingresadas = _g.PorMesYOficina.Sum(f => f.Ingresadas);
         _aprobadas = _g.PorMesYOficina.Sum(f => f.Aprobadas);
@@ -266,21 +622,33 @@
         // un punto por mes del período (también los meses sin dictámenes), como máximo los últimos 12
         var meses = new List<DateTime>();
         for (var m = new DateTime(_desde.Year, _desde.Month, 1); m <= _hasta; m = m.AddMonths(1)) meses.Add(m);
-        meses = meses.TakeLast(12).ToList();
-        _meses = meses.Select(m => m.ToString("MMM yy", Formato.Chile)).ToList();
+        _mesesFecha = meses.TakeLast(12).ToList();
+        _meses = _mesesFecha.Select(m => m.ToString("MMM yy", Formato.Chile)).ToList();
         _seriesMes =
         [
-            new("Aprobadas", Graficos.Turquesa, meses.Select(m => (double)_g.PorMesYOficina.Where(f => f.Mes == m).Sum(f => f.Aprobadas)).ToList()),
-            new("Rechazadas", Graficos.Naranjo, meses.Select(m => (double)_g.PorMesYOficina.Where(f => f.Mes == m).Sum(f => f.Rechazadas)).ToList()),
+            new("Aprobadas", Graficos.Turquesa, _mesesFecha.Select(m => (double)_g.PorMesYOficina.Where(f => f.Mes == m).Sum(f => f.Aprobadas)).ToList()),
+            new("Rechazadas", Graficos.Naranjo, _mesesFecha.Select(m => (double)_g.PorMesYOficina.Where(f => f.Mes == m).Sum(f => f.Rechazadas)).ToList()),
         ];
     }
 
-    private string DetalleAprobadas => _aprobadas + _rechazadas == 0 ? "sin dictámenes en el período"
-        : Pct(100.0 * _aprobadas / (_aprobadas + _rechazadas)) + " de las resueltas";
-    private string DetalleRechazadas => _rechazadas == 0 ? "ninguna en el período"
-        : _g!.Causales.Count + (_g.Causales.Count == 1 ? " causal distinta" : " causales distintas");
+    private static RenderFragment Medidor(double? pct, string color, string pista) => __builder =>
+    {
+        if (pct is not double p)
+        {
+            <span class="text-muted">—</span>
+        }
+        else
+        {
+            <div class="d-flex align-items-center gap-2">
+                <div class="flex-grow-1" style="height:8px;border-radius:4px;background:@pista">
+                    <div style="height:8px;border-radius:4px;background:@color;width:@(Graficos.N(Math.Clamp(p, p > 0 ? 1.5 : 0, 100)))%"></div>
+                </div>
+                <span class="small text-nowrap" style="min-width:3.2rem;text-align:right">@Pct(p)</span>
+            </div>
+        }
+    };
+
     private string ValorTpe => _r?.Tpe is double t ? t.ToString("N1", Formato.Chile) + " h" : "—";
-    private string TextoTpe => _r?.Tpe is double t ? t.ToString("N1", Formato.Chile) + " horas hábiles" : "sin dictámenes";
     private static string TextoNivel(FilaNivel n) =>
         n.HorasPromedio.ToString("N1", Formato.Chile) + " h · " + n.Decisiones + (n.Decisiones == 1 ? " decisión" : " decisiones");
     private string AriaTipoProductor => string.Join("; ", (_g?.MontoPorTipoProductor ?? []).Select(m => m.Grupo + " " + Pct(m.Porcentaje)));

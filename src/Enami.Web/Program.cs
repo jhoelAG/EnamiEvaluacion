@@ -142,6 +142,19 @@ app.MapGet("/exportar/evaluaciones", (HttpContext http, ServicioExportacion expo
     return Results.File(archivo, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"evaluaciones-{DateTime.Now:yyyy-MM-dd-HHmm}.xlsx");
 }).RequireAuthorization();
 
+// Tablero de gestión a Excel, con los filtros de la pantalla (solo los roles que ven el tablero; queda en la auditoría)
+app.MapGet("/exportar/tablero", (HttpContext http, ServicioExportacionTablero exportacion,
+    DateTime? desde, DateTime? hasta, int? oficina, byte? instrumento, int? ingeniero) =>
+{
+    var usuario = http.User.Usuario();
+    if (usuario is null) return Results.Unauthorized();
+    var hoy = DateTime.Today;
+    var (d, h) = (desde ?? new DateTime(hoy.Year, 1, 1), hasta ?? hoy);
+    if (h < d) (d, h) = (h, d);
+    var archivo = exportacion.Exportar(usuario, new FiltroTablero(d, h, oficina, instrumento, ingeniero));
+    return Results.File(archivo, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"tablero-gestion-{DateTime.Now:yyyy-MM-dd-HHmm}.xlsx");
+}).RequireAuthorization(new Microsoft.AspNetCore.Authorization.AuthorizeAttribute { Roles = $"{Enami.Dominio.Modelo.Roles.Jefatura},{Enami.Dominio.Modelo.Roles.Subgerente},{Enami.Dominio.Modelo.Roles.Administrador}" });
+
 // Dictamen de una evaluación en PDF (mismo alcance por rol que la bandeja; la descarga queda en la auditoría)
 app.MapGet("/exportar/dictamen/{id:long}", (long id, HttpContext http, ServicioDictamen dictamen) =>
 {

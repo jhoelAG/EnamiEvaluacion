@@ -1,0 +1,5 @@
+/* Fila de barra que se puede elegir para filtrar el tablero. */
+.barra-elegible { cursor: pointer; border-radius: .35rem; padding: .15rem .3rem; margin-left: -.3rem; margin-right: -.3rem; }
+.barra-elegible:hover { background: var(--enami-fondo); }
+.barra-elegible:focus-visible { outline: 2px solid var(--enami-turquesa-oscuro); outline-offset: 1px; }
+.barra-activa { background: var(--enami-turquesa-suave); }
