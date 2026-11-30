@@ -4,7 +4,7 @@
 @inject ServicioCatalogos Catalogos
 @inject ServicioPlazos Plazos
 
-@if (_historial.Count > 0 || _puedeEnviar || _puedeCerrar || _mensaje is not null)
+@if (_historial.Count > 0 || _puedeEnviar || _mensaje is not null)
 {
     <div class="card mb-3">
         <div class="card-body">
@@ -62,16 +62,24 @@
             {
                 <div class="border rounded p-3 bg-body-tertiary">
                     <div class="fw-semibold mb-2">Su decisión como @(_pendiente!.NivelNombre)</div>
+                    @if (_propuesta is not null)
+                    {
+                        <div class="alert alert-danger py-2 small">
+                            <b>@_propuesta.Aprobador (Jefe de Oficina) propone rechazarla</b>@(_causalPropuesta is null ? "" : $", con la causal {_causalPropuesta}").
+                            @if (!string.IsNullOrWhiteSpace(_propuesta.Comentario)) { <span>«@_propuesta.Comentario»</span> }
+                            Usted decide el cierre final: confirme el rechazo, obsérvela para que el ingeniero corrija o, si el proyecto es viable, apruébela.
+                        </div>
+                    }
                     @if (_viable == false)
                     {
                         <div class="alert alert-warning py-2 small">
                             El proyecto no es viable según el último cálculo guardado, por lo que no se puede aprobar: obsérvelo para que el
-                            ingeniero corrija los datos o rechácelo con su causal.
+                            ingeniero corrija los datos o @(_esJefe ? "proponga su rechazo con la causal (el Subgerente decide el cierre)" : "rechácelo con su causal").
                         </div>
                     }
                     <label class="form-label small" for="ap-comentario">Comentario (obligatorio si observa o rechaza)</label>
                     <textarea id="ap-comentario" class="form-control form-control-sm mb-2" rows="2" maxlength="@ServicioAprobaciones.LargoComentario" @bind="_comentario"></textarea>
-                    <label class="form-label small" for="ap-causal">Causal de rechazo (obligatoria si rechaza)</label>
+                    <label class="form-label small" for="ap-causal">Causal de rechazo (obligatoria si @(_esJefe ? "propone el rechazo" : "rechaza"))</label>
                     <select id="ap-causal" class="form-select form-select-sm mb-3" @bind="_idCausal">
                         <option value="">Seleccione una causal…</option>
                         @foreach (var c in _causales)
@@ -85,8 +93,12 @@
                             <button class="btn btn-success btn-sm" disabled="@_ocupado" @onclick="() => Decidir(ServicioAprobaciones.Aprobar)">Aprobar</button>
                         }
                         <button class="btn btn-warning btn-sm" disabled="@_ocupado" @onclick="() => Decidir(ServicioAprobaciones.Observar)">Observar</button>
-                        <button class="btn btn-danger btn-sm" disabled="@_ocupado" @onclick="() => Decidir(ServicioAprobaciones.Rechazar)">Rechazar</button>
+                        <button class="btn btn-danger btn-sm" disabled="@_ocupado" @onclick="() => Decidir(ServicioAprobaciones.Rechazar)">@(_esJefe ? "Proponer rechazo" : "Rechazar (cierre final)")</button>
                     </div>
+                    @if (_esJefe)
+                    {
+                        <div class="form-text">Si aprueba o propone el rechazo, la evaluación pasa al Subgerente, que emite el dictamen final.</div>
+                    }
                     <div class="form-text">Por seguridad, las decisiones se toman solo aquí, con su sesión iniciada; el correo únicamente avisa.</div>
                 </div>
             }
@@ -101,30 +113,16 @@
                 </p>
             }
 
-            @if (_puedeCerrar)
-            {
-                <div class="border border-danger-subtle rounded p-3 mt-2">
-                    <div class="fw-semibold mb-1">Proyecto no viable</div>
-                    <p class="small mb-2">
-                        Según el último cálculo guardado el proyecto no es viable, así que no pasa a la revisión del Jefe de Oficina ni del
-                        Subgerente: ciérrelo indicando la causal de rechazo. Si un dato está equivocado, corríjalo, vuelva a calcular y guarde.
-                    </p>
-                    <label class="form-label small" for="nv-causal">Causal de rechazo (obligatoria)</label>
-                    <select id="nv-causal" class="form-select form-select-sm mb-2" @bind="_idCausal">
-                        <option value="">Seleccione una causal…</option>
-                        @foreach (var c in _causales)
-                        {
-                            <option value="@c.Id">@c.Codigo · @c.Descripcion</option>
-                        }
-                    </select>
-                    <label class="form-label small" for="nv-comentario">Comentario (opcional)</label>
-                    <textarea id="nv-comentario" class="form-control form-control-sm mb-2" rows="2" maxlength="@ServicioAprobaciones.LargoComentario" @bind="_comentario"></textarea>
-                    <button class="btn btn-danger btn-sm" disabled="@_ocupado" @onclick="Cerrar">Cerrar como no viable</button>
-                </div>
-            }
-
             @if (_puedeEnviar)
             {
+                if (_viable == false)
+                {
+                    <div class="alert alert-warning py-2 small mt-2 mb-2">
+                        <b>Proyecto no viable según el último cálculo guardado.</b> La evaluación queda guardada en borrador: si un dato está
+                        equivocado, corríjalo, vuelva a calcular y guarde. Si los datos están bien, envíela a revisión: el Jefe de Oficina
+                        propondrá su rechazo u observará, y el Subgerente decidirá el cierre.
+                    </div>
+                }
                 <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
                     <button class="btn btn-primary btn-sm" disabled="@_ocupado" @onclick="Enviar">Enviar a revisión</button>
                     <span class="small text-muted">Se envía con el último cálculo guardado; la revisa el Jefe de Oficina de la faena y luego el Subgerente.</span>
@@ -144,7 +142,9 @@
     private IReadOnlyList<CausalRechazo> _causales = [];
     private AprobacionVista? _pendiente;
     private EstadoPlazo? _plazo;
-    private bool _puedeEnviar, _puedeCerrar, _esAprobador, _ocupado;
+    private bool _puedeEnviar, _esAprobador, _esJefe, _ocupado;
+    private AprobacionVista? _propuesta;
+    private string? _causalPropuesta;
     private bool? _viable;
     private string? _comentario, _mensaje;
     private short? _idCausal;
@@ -157,18 +157,26 @@
         _historial = Aprobaciones.Historial(s.Id);
         _pendiente = _historial.LastOrDefault(a => a.FechaDecision is null);
         _plazo = _pendiente is null ? null : Plazos.Estado(s.Id, DateTime.Now);
-        // proceso 3, compuerta «¿Viable?»: si el último cálculo guardado no es viable, no se envía a revisión: se cierra con la causal
+        // las evaluaciones no viables también se envían a revisión: el ingeniero no las cierra; el Jefe propone y el Subgerente cierra
         _viable = Detalle.UltimoResultado is null ? null : Aprobaciones.Viable(s.Id);
-        _puedeEnviar = Aprobaciones.PuedeEnviar(s, Usuario) && Detalle.UltimoResultado is not null && _viable != false;
-        _puedeCerrar = Aprobaciones.PuedeEnviar(s, Usuario) && _viable == false;
+        _puedeEnviar = Aprobaciones.PuedeEnviar(s, Usuario) && Detalle.UltimoResultado is not null;
         _esAprobador = s.Estado == EstadosSolicitud.EnRevision && _pendiente is not null
                        && _pendiente.Correo.Equals(Usuario.Correo, StringComparison.OrdinalIgnoreCase);
-        if ((_esAprobador || _puedeCerrar) && _causales.Count == 0) _causales = Catalogos.Causales();
+        _esJefe = _esAprobador && _pendiente!.Nivel == 2;
+        if (_esAprobador && _causales.Count == 0) _causales = Catalogos.Causales();
+        // rechazo propuesto por el Jefe de Oficina, a la vista del Subgerente (con la causal ya elegida)
+        var ultimaDelJefe = _historial.LastOrDefault(a => a.Nivel == 2 && a.FechaDecision is not null);
+        _propuesta = _esAprobador && !_esJefe && ultimaDelJefe?.Decision == ServicioAprobaciones.Rechazar ? ultimaDelJefe : null;
+        _causalPropuesta = null;
+        if (_propuesta is not null && s.IdCausal is short ic)
+        {
+            var c = _causales.FirstOrDefault(x => x.Id == ic);
+            _causalPropuesta = c is null ? null : $"{c.Codigo} · {c.Descripcion}";
+            _idCausal ??= ic;
+        }
     }
 
     private Task Enviar() => Ejecutar(() => Aprobaciones.Enviar(Detalle.Solicitud.Id, Usuario));
-
-    private Task Cerrar() => Ejecutar(() => Aprobaciones.CerrarNoViable(Detalle.Solicitud.Id, Usuario, _idCausal, _comentario));
 
     private Task Decidir(string decision) => Ejecutar(() =>
         Aprobaciones.Decidir(Detalle.Solicitud.Id, Usuario, decision, _comentario, decision == ServicioAprobaciones.Rechazar ? _idCausal : null));

@@ -92,7 +92,7 @@ public class AprobacionTests
     }
 
     [Fact]
-    public void Solo_decide_el_aprobador_asignado_y_un_rechazo_cierra_la_evaluacion()
+    public void Solo_decide_el_aprobador_asignado_y_el_rechazo_del_jefe_lo_cierra_el_subgerente()
     {
         var e = new Entorno();
         var a = Servicio(e);
@@ -108,10 +108,24 @@ public class AprobacionTests
         Assert.Throws<ErrorNegocio>(() => a.DecidirPorCorreo(id, "jefe.copiapo@enami.cl", "Quizás", null));
 
         short causal = e.Db.Tabla<CausalRechazo>().First().Id;
+        // el Jefe de Oficina propone el rechazo: la evaluación sigue en revisión y pasa al Subgerente con la causal propuesta
         var r = a.Decidir(id, e.Sesion(e.IdJefeCopiapo), ServicioAprobaciones.Rechazar, "Leyes bajo el mínimo.", causal);
         var s = Solicitud(e, id);
+        Assert.Equal(EstadosSolicitud.EnRevision, s.Estado);
+        Assert.Equal(causal, s.IdCausal);
+        Assert.Null(s.FechaDictamen);
+        var aviso = Assert.Single(r.Eventos);
+        Assert.Equal("APROBACION_PENDIENTE", aviso.Tipo);
+        Assert.Contains("propone RECHAZAR", aviso.Comentario);
+        int idSubgerente = e.Db.Tabla<Usuario>().Single(u => u.Correo == "subgerente@enami.cl").Id;
+        Assert.Contains(id, a.PendientesDe(idSubgerente));
+
+        // el Subgerente confirma el rechazo: ahí se cierra y se emite el dictamen
+        r = a.Decidir(id, e.Sesion(idSubgerente), ServicioAprobaciones.Rechazar, "Se confirma el rechazo.", causal);
+        s = Solicitud(e, id);
         Assert.Equal(EstadosSolicitud.Rechazada, s.Estado);
         Assert.Equal(causal, s.IdCausal);
+        Assert.NotNull(s.FechaDictamen);
         Assert.Equal("DICTAMEN", Assert.Single(r.Eventos).Tipo);
         // ya decidida: un segundo clic en el correo no la cambia
         Assert.Throws<ErrorNegocio>(() => a.DecidirPorCorreo(id, "jefe.copiapo@enami.cl", "Aprobar", null));
@@ -136,5 +150,30 @@ public class AprobacionTests
         Assert.Equal(EstadosSolicitud.EnRevision, s.Estado);
         Assert.Null(s.IdCausal);
         Assert.Contains(id, a.PendientesDe(e.IdJefeCopiapo));
+    }
+
+    [Fact]
+    public void Si_el_jefe_propone_rechazar_un_proyecto_viable_el_subgerente_puede_aprobarlo_u_observarlo()
+    {
+        var e = new Entorno();
+        var a = Servicio(e);
+        int idSubgerente = e.Db.Tabla<Usuario>().Single(u => u.Correo == "subgerente@enami.cl").Id;
+        short causal = e.Db.Tabla<CausalRechazo>().First().Id;
+
+        long aprobada = Evaluacion(e);
+        a.Enviar(aprobada, e.Sesion(e.IdIngeniero));
+        a.Decidir(aprobada, e.Sesion(e.IdJefeCopiapo), ServicioAprobaciones.Rechazar, "Leyes bajo el mínimo.", causal);
+        a.Decidir(aprobada, e.Sesion(idSubgerente), ServicioAprobaciones.Aprobar, "Las leyes están respaldadas.");
+        var s = Solicitud(e, aprobada);
+        Assert.Equal(EstadosSolicitud.Aprobada, s.Estado);
+        Assert.Null(s.IdCausal);   // la causal propuesta no queda en una evaluación aprobada
+
+        long observada = Evaluacion(e);
+        a.Enviar(observada, e.Sesion(e.IdIngeniero));
+        a.Decidir(observada, e.Sesion(e.IdJefeCopiapo), ServicioAprobaciones.Rechazar, "Leyes bajo el mínimo.", causal);
+        a.Decidir(observada, e.Sesion(idSubgerente), ServicioAprobaciones.Observar, "Adjunte los análisis de laboratorio.");
+        s = Solicitud(e, observada);
+        Assert.Equal(EstadosSolicitud.Observada, s.Estado);
+        Assert.Null(s.IdCausal);
     }
 }

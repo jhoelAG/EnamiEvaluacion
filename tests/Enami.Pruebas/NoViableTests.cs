@@ -4,75 +4,91 @@ using Enami.Dominio.Servicios;
 namespace Enami.Pruebas;
 
 /// <summary>
-/// Evaluaciones no viables (proceso 2, pasos 2.6 y 2.7; proceso 3, compuerta «¿Viable?»; CU-02 flujo 6a; HU-11): no pasan a la
-/// visación, el ingeniero las cierra con la causal y ningún aprobador puede aprobarlas, ni en la aplicación ni por el correo.
+/// Evaluaciones no viables: el ingeniero no las cierra. Se guardan en borrador, pasan a revisión como cualquier otra, el Jefe de
+/// Oficina propone el rechazo (u observa para que se corrijan los datos) y el Subgerente decide el cierre final. Nadie puede aprobarlas.
 /// </summary>
 public class NoViableTests
 {
     private static ServicioAprobaciones Servicio(Entorno e) => new(e.Db, e.Solicitudes, e.Auditoria);
+    private static int Subgerente(Entorno e) => e.Db.Tabla<Usuario>().Single(u => u.Correo == "subgerente@enami.cl").Id;
 
-    /// <summary>Evaluación con un costo de extracción que deja el VAN negativo.</summary>
-    private static long NoViable(Entorno e)
+    /// <summary>Datos con un costo de extracción que deja el VAN negativo.</summary>
+    private static DatosSolicitud DatosNoViables(Entorno e)
     {
         var d = e.DatosCompletos(e.IdFaenaElegible);
         d.DatosProyecto["CostoMinaTon"] = 400;
-        return e.Solicitudes.GuardarBorrador(null, d, e.Sesion(e.IdIngeniero)).IdSolicitud;
+        return d;
     }
 
+    private static long NoViable(Entorno e) => e.Solicitudes.GuardarBorrador(null, DatosNoViables(e), e.Sesion(e.IdIngeniero)).IdSolicitud;
+
     [Fact]
-    public void Un_proyecto_no_viable_no_se_envia_a_revision()
+    public void Un_proyecto_no_viable_queda_en_borrador_y_se_envia_a_revision_como_cualquier_otro()
     {
         var e = new Entorno();
         var a = Servicio(e);
         long id = NoViable(e);
 
         Assert.False(e.Solicitudes.Viable(id));
-        var error = Assert.Throws<ErrorNegocio>(() => a.Enviar(id, e.Sesion(e.IdIngeniero)));
-        Assert.Contains("no es viable", error.Message);
         Assert.Equal(EstadosSolicitud.Borrador, e.Db.Tabla<SolicitudCredito>().Single(s => s.Id == id).Estado);
         Assert.Empty(a.Historial(id));
-        Assert.True(a.PuedeCerrarNoViable(e.Db.Tabla<SolicitudCredito>().Single(s => s.Id == id), e.Sesion(e.IdIngeniero)));
+
+        var r = a.Enviar(id, e.Sesion(e.IdIngeniero));
+        Assert.Equal(EstadosSolicitud.EnRevision, r.Estado);
+        Assert.Contains("no es viable", r.Mensaje);
+        Assert.Contains("NO VIABLE", Assert.Single(r.Eventos).Comentario);
+        Assert.Contains(id, a.PendientesDe(e.IdJefeCopiapo));
     }
 
     [Fact]
-    public void El_ingeniero_lo_cierra_con_la_causal_sin_pasar_por_los_aprobadores()
+    public void El_jefe_propone_el_rechazo_y_el_subgerente_lo_cierra()
     {
         var e = new Entorno();
         var a = Servicio(e);
         long id = NoViable(e);
         var causal = e.Db.Tabla<CausalRechazo>().OrderBy(c => c.Id).First();
+        a.Enviar(id, e.Sesion(e.IdIngeniero));
 
-        Assert.Throws<ErrorNegocio>(() => a.CerrarNoViable(id, e.Sesion(e.IdIngeniero), null, null));   // la causal es obligatoria
-        Assert.Throws<ErrorNegocio>(() => a.CerrarNoViable(id, e.Sesion(e.IdJefeCopiapo), causal.Id, null));   // solo su ingeniero
-        var r = a.CerrarNoViable(id, e.Sesion(e.IdIngeniero), causal.Id, "Costos de extracción muy altos.");
-
+        // nadie puede aprobar un proyecto no viable
+        Assert.Throws<ErrorNegocio>(() => a.Decidir(id, e.Sesion(e.IdJefeCopiapo), ServicioAprobaciones.Aprobar, "Conforme."));
+        a.Decidir(id, e.Sesion(e.IdJefeCopiapo), ServicioAprobaciones.Rechazar, "Costos de extracción muy altos.", causal.Id);
         var s = e.Db.Tabla<SolicitudCredito>().Single(x => x.Id == id);
+        Assert.Equal(EstadosSolicitud.EnRevision, s.Estado);   // el Jefe no lo cierra: lo propone
+        Assert.Throws<ErrorNegocio>(() => a.Decidir(id, e.Sesion(Subgerente(e)), ServicioAprobaciones.Aprobar, "Conforme."));
+
+        var r = a.Decidir(id, e.Sesion(Subgerente(e)), ServicioAprobaciones.Rechazar, "Se confirma: no es viable.", causal.Id);
+        s = e.Db.Tabla<SolicitudCredito>().Single(x => x.Id == id);
         Assert.Equal(EstadosSolicitud.Rechazada, s.Estado);
         Assert.Equal(causal.Id, s.IdCausal);
         Assert.NotNull(s.FechaDictamen);
-        var decision = Assert.Single(a.Historial(id));
-        Assert.Equal("Ingeniero de Fomento", decision.NivelNombre);
-        Assert.Equal(ServicioAprobaciones.Rechazar, decision.Decision);
-        Assert.Empty(a.PendientesDe(e.IdJefeCopiapo));
-        Assert.Equal("DICTAMEN", Assert.Single(r.Eventos).Tipo);   // se notifica el dictamen con su causal
-        Assert.Contains(e.Db.Tabla<Auditoria>(), x => x.Accion == "DECISION_RECHAZADA" && x.IdSolicitud == id
-                                                       && x.Detalle!.Contains("cerrada como no viable") && x.Detalle.Contains(causal.Codigo));
+        Assert.Equal("DICTAMEN", Assert.Single(r.Eventos).Tipo);
+        Assert.Equal(["Jefe de Oficina", "Subgerente"], a.Historial(id).Select(h => h.NivelNombre).ToArray());
+        Assert.Contains(e.Db.Tabla<Auditoria>(), x => x.Accion == "DECISION_RECHAZADA" && x.IdSolicitud == id && x.Detalle!.Contains("propone el rechazo"));
 
         var pdf = new ServicioDictamen(e.Db, e.Solicitudes, a, e.Plantillas, e.Auditoria).Generar(id, e.Sesion(e.IdIngeniero))!.Value.Contenido;
         var texto = DictamenTests.Contenido(pdf);
         Assert.Contains(Enami.Dominio.Exportacion.DocumentoPdf.Cadena("Evaluación rechazada · proyecto no viable"), texto);
-        Assert.Contains("Cerrada como no viable", texto);
+        Assert.DoesNotContain("Cerrada como no viable", texto);
     }
 
     [Fact]
-    public void Un_proyecto_viable_no_se_cierra_como_no_viable()
+    public void Si_el_jefe_lo_observa_el_ingeniero_corrige_los_datos_y_lo_reenvia()
     {
         var e = new Entorno();
-        long id = e.Solicitudes.GuardarBorrador(null, e.DatosCompletos(e.IdFaenaElegible), e.Sesion(e.IdIngeniero)).IdSolicitud;
-        var causal = e.Db.Tabla<CausalRechazo>().OrderBy(c => c.Id).First();
+        var a = Servicio(e);
+        long id = NoViable(e);
+        a.Enviar(id, e.Sesion(e.IdIngeniero));
+        var r = a.Decidir(id, e.Sesion(e.IdJefeCopiapo), ServicioAprobaciones.Observar, "El costo de extracción parece mal digitado.");
+        var aviso = Assert.Single(r.Eventos);
+        Assert.Equal("OBSERVADA", aviso.Tipo);   // el correo al ingeniero lleva la observación del Jefe
+        Assert.Contains("mal digitado", aviso.Comentario);
 
+        // el ingeniero corrige el dato en la misma evaluación, que vuelve a ser viable, y la reenvía
+        e.Solicitudes.GuardarBorrador(id, e.DatosCompletos(e.IdFaenaElegible), e.Sesion(e.IdIngeniero));
         Assert.True(e.Solicitudes.Viable(id));
-        Assert.Throws<ErrorNegocio>(() => Servicio(e).CerrarNoViable(id, e.Sesion(e.IdIngeniero), causal.Id, null));
+        a.Enviar(id, e.Sesion(e.IdIngeniero));
+        Assert.Equal(EstadosSolicitud.EnRevision, e.Db.Tabla<SolicitudCredito>().Single(x => x.Id == id).Estado);
+        Assert.Contains(id, a.PendientesDe(e.IdJefeCopiapo));
     }
 
     [Fact]

@@ -17,6 +17,7 @@ public class ExportacionTests
         long id = e.Solicitudes.GuardarBorrador(null, e.DatosCompletos(e.IdFaenaElegible, 65_000), e.Sesion(e.IdIngeniero)).IdSolicitud;
         a.Enviar(id, e.Sesion(e.IdIngeniero));
         a.Decidir(id, e.Sesion(e.IdJefeCopiapo), ServicioAprobaciones.Rechazar, "Leyes bajo el mínimo.", causal.Id);
+        a.Decidir(id, e.Sesion(e.Db.Tabla<Usuario>().Single(u => u.Correo == "subgerente@enami.cl").Id), ServicioAprobaciones.Rechazar, "Se confirma el rechazo.", causal.Id);
         e.Solicitudes.GuardarBorrador(null, e.DatosCompletos(e.IdFaenaElegible, 30_000), e.Sesion(e.IdIngeniero));
 
         var archivo = new ServicioExportacion(e.Db, e.Solicitudes, e.Auditoria).Evaluaciones(e.Sesion(e.IdIngeniero), null, null);

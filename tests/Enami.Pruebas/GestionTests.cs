@@ -22,6 +22,7 @@ public class GestionTests
         long rechazada = e.Solicitudes.GuardarBorrador(null, e.DatosCompletos(e.IdFaenaElegible, 40_000), e.Sesion(e.IdIngeniero)).IdSolicitud;
         a.Enviar(rechazada, e.Sesion(e.IdIngeniero));
         a.Decidir(rechazada, e.Sesion(e.IdJefeCopiapo), ServicioAprobaciones.Rechazar, "Leyes bajo el mínimo.", causal.Id);
+        a.Decidir(rechazada, e.Sesion(idSubgerente), ServicioAprobaciones.Rechazar, "Se confirma el rechazo.", causal.Id);
         e.Solicitudes.GuardarBorrador(null, e.DatosCompletos(e.IdFaenaElegible), e.Sesion(e.IdIngeniero));
 
         var g = new ServicioGestion(e.Db).Calcular(DateTime.Today, DateTime.Today);
@@ -32,9 +33,9 @@ public class GestionTests
         Assert.Equal((3, 1, 1), (mes.Ingresadas, mes.Aprobadas, mes.Rechazadas));
         Assert.Equal(50, mes.TasaAprobacion);
 
-        // 2. el jefe decidió dos veces y el subgerente una
+        // 2. el jefe decidió dos veces (aprobó una y propuso rechazar la otra) y el subgerente cerró las dos
         Assert.Equal(2, g.PorNivel.Single(f => f.Nivel == "Jefe de Oficina").Decisiones);
-        Assert.Equal(1, g.PorNivel.Single(f => f.Nivel == "Subgerente").Decisiones);
+        Assert.Equal(2, g.PorNivel.Single(f => f.Nivel == "Subgerente").Decisiones);
 
         // 3. solo cuenta el monto aprobado: 100 % en el instrumento y en persona natural
         var instrumento = Assert.Single(g.MontoPorInstrumento);

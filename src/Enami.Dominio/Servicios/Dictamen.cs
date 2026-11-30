@@ -66,7 +66,8 @@ public class ServicioDictamen(IAlmacen db, ServicioSolicitudes solicitudes, Serv
         double van = resultado?.Van ?? (double)g.Van;
         bool viable = resultado?.Viable ?? van >= 0;
         var historial = aprobaciones.Historial(s.Id);
-        var causal = s.IdCausal is short ic ? db.Tabla<CausalRechazo>().FirstOrDefault(c => c.Id == ic) : null;
+        // mientras está en revisión, la causal es solo la propuesta del Jefe de Oficina: en el dictamen se muestra cuando ya fue rechazada
+        var causal = s.Estado == EstadosSolicitud.Rechazada && s.IdCausal is short ic ? db.Tabla<CausalRechazo>().FirstOrDefault(c => c.Id == ic) : null;
         var p = d.Productor.Productor;
         var f = d.Faena;
         string estado = ServicioExportacion.NombreEstado(s.Estado);

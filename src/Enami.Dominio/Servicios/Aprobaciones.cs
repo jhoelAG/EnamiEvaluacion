@@ -51,7 +51,9 @@ public record ResultadoAprobacion(string Estado, string Mensaje, IReadOnlyList<E
 /// <summary>
 /// Aprobación en tres niveles (RF-20 a RF-22, BOT-03): el Ingeniero de Fomento envía la evaluación a revisión (nivel 1),
 /// la revisa el Jefe de Oficina de la faena (nivel 2) y la resuelve el Subgerente (nivel 3). Cada aprobador puede aprobar,
-/// observar (vuelve al ingeniero para corregir) o rechazar. Las decisiones quedan en APROBACION y en la auditoría; se toman
+/// observar (vuelve al ingeniero con el comentario para que corrija y la reenvíe) o rechazar; el rechazo del Jefe es una
+/// propuesta y el cierre final es siempre del Subgerente. Las evaluaciones no viables siguen el mismo camino: el ingeniero
+/// no las cierra. Las decisiones quedan en APROBACION y en la auditoría; se toman
 /// en la aplicación (el correo de BOT-03 solo avisa; la decisión por correo existe, pero está desactivada por seguridad).
 /// </summary>
 public class ServicioAprobaciones(IAlmacen db, ServicioSolicitudes solicitudes, ServicioAuditoria auditoria)
@@ -83,10 +85,9 @@ public class ServicioAprobaciones(IAlmacen db, ServicioSolicitudes solicitudes, 
             throw new ErrorNegocio("Solo se envían a revisión las evaluaciones en borrador u observadas.");
         if (solicitudes.UltimoResultado(s.Id) is null)
             throw new ErrorNegocio("Antes de enviarla a revisión, complete los datos y guarde la evaluación con el cálculo del VAN.");
-        // proceso 3, compuerta «¿Viable?»: las evaluaciones no viables no requieren visación; se cierran con su causal
-        if (solicitudes.Viable(s.Id) == false)
-            throw new ErrorNegocio($"El proyecto no es viable según el último cálculo guardado (VAN {Dolares(solicitudes.UltimoResultado(s.Id)!.Van)}), " +
-                                   "así que no pasa a revisión: ciérrelo como no viable indicando la causal, o corrija los datos y vuelva a calcular.");
+        // Una evaluación no viable también pasa a revisión: el ingeniero no la cierra. El Jefe de Oficina propone el rechazo
+        // (u observa para que se corrijan los datos) y el Subgerente decide el cierre final.
+        bool noViable = solicitudes.Viable(s.Id) == false;
 
         var faena = db.Tabla<Faena>().First(f => f.Id == s.IdFaena);
         // RF-14: la elegibilidad se vuelve a revisar al enviar, porque el padrón puede vencer o el productor caer en mora después de crear el borrador
@@ -106,54 +107,14 @@ public class ServicioAprobaciones(IAlmacen db, ServicioSolicitudes solicitudes, 
             db.Guardar();
         });
         auditoria.Registrar("SOLICITUD_ENVIADA", usuario.Id, s.Id, $"Enviada a revisión; asignada a {jefe.NombreCompleto} (Jefe de Oficina)");
-        return new ResultadoAprobacion(EstadosSolicitud.EnRevision, $"Evaluación enviada a revisión. La revisa {jefe.NombreCompleto} (Jefe de Oficina).",
-            [Evento("APROBACION_PENDIENTE", s, 2, jefe, null)]);
+        return new ResultadoAprobacion(EstadosSolicitud.EnRevision,
+            $"Evaluación enviada a revisión. La revisa {jefe.NombreCompleto} (Jefe de Oficina)." +
+            (noViable ? " El proyecto no es viable según el cálculo: el Jefe de Oficina y el Subgerente decidirán su cierre." : ""),
+            [Evento("APROBACION_PENDIENTE", s, 2, jefe, noViable ? "Proyecto NO VIABLE según el cálculo del ingeniero." : null)]);
     }
-
-    /// <summary>El ingeniero puede cerrar como no viable una evaluación suya en borrador u observada cuyo último cálculo es NO VIABLE.</summary>
-    public bool PuedeCerrarNoViable(SolicitudCredito s, UsuarioSesion u) => PuedeEnviar(s, u) && solicitudes.Viable(s.Id) == false;
 
     /// <summary>Dictamen técnico del último cálculo guardado de la evaluación (null si no tiene cálculo).</summary>
     public bool? Viable(long idSolicitud) => solicitudes.Viable(idSolicitud);
-
-    /// <summary>
-    /// Proceso 2, pasos 2.6 y 2.7, y CU-02 flujo 6a (HU-11): si el VAN es negativo, el ingeniero selecciona la causal y la evaluación
-    /// queda rechazada sin pasar por la visación del Jefe de Oficina ni del Subgerente (compuerta «¿Viable?» del proceso 3). Queda
-    /// registrada como una decisión del nivel 1 en APROBACION y en la auditoría, con fecha de dictamen, y se avisa al flujo para
-    /// notificar el dictamen.
-    /// </summary>
-    public ResultadoAprobacion CerrarNoViable(long idSolicitud, UsuarioSesion usuario, short? idCausal, string? comentario)
-    {
-        var s = Solicitud(idSolicitud);
-        if (s.IdIngeniero != usuario.Id) throw new ErrorNegocio("Solo el ingeniero que registró la evaluación puede cerrarla.");
-        if (s.Estado is not (EstadosSolicitud.Borrador or EstadosSolicitud.Observada))
-            throw new ErrorNegocio("Solo se cierran las evaluaciones en borrador u observadas.");
-        var g = solicitudes.UltimoResultado(s.Id)
-                ?? throw new ErrorNegocio("Antes de cerrarla, complete los datos y guarde la evaluación con el cálculo del VAN.");
-        if (solicitudes.Viable(s.Id) != false)
-            throw new ErrorNegocio("El proyecto es viable según el último cálculo guardado: envíelo a revisión.");
-        if (idCausal is null) throw new ErrorNegocio("Seleccione la causal de rechazo.");
-        if (!db.Tabla<CausalRechazo>().Any(x => x.Id == idCausal)) throw new ErrorNegocio("La causal de rechazo no existe.");
-        comentario = string.IsNullOrWhiteSpace(comentario) ? null : comentario.Trim();
-        if (comentario?.Length > LargoComentario) throw new ErrorNegocio($"El comentario tiene como máximo {LargoComentario} caracteres.");
-
-        var ahora = DateTime.Now;
-        db.EnTransaccion(() =>
-        {
-            db.Agregar(new Aprobacion { IdSolicitud = s.Id, IdUsuario = usuario.Id, FechaAsignacion = ahora, FechaDecision = ahora,
-                                        Decision = Rechazar, Comentario = comentario ?? "Proyecto no viable: cerrado sin visación." });
-            s.Estado = EstadosSolicitud.Rechazada;
-            s.IdCausal = idCausal;
-            s.FechaDictamen = ahora;
-            db.Guardar();
-        });
-        var causal = db.Tabla<CausalRechazo>().Where(c => c.Id == idCausal).Select(c => c.Codigo + " · " + c.Descripcion).First();
-        auditoria.Registrar("DECISION_" + Rechazar, usuario.Id, s.Id,
-            $"{usuario.NombreCompleto} (Ingeniero de Fomento): cerrada como no viable (VAN {Dolares(g.Van)}) — causal {causal}" +
-            (comentario is null ? "" : " — " + comentario));
-        return new ResultadoAprobacion(s.Estado, $"Evaluación cerrada como no viable, con la causal {causal}.",
-            [Evento("DICTAMEN", s, 1, null, comentario ?? $"Proyecto no viable. Causal: {causal}.")]);
-    }
 
     /// <summary>Decisión tomada en la aplicación por el aprobador que tiene asignada la evaluación.</summary>
     public ResultadoAprobacion Decidir(long idSolicitud, UsuarioSesion usuario, string decision, string? comentario, short? idCausal = null) =>
@@ -221,9 +182,12 @@ public class ServicioAprobaciones(IAlmacen db, ServicioSolicitudes solicitudes, 
                 : $"No se puede aprobar {s.NroSolicitud}: el proyecto no es viable. Ingrese a la aplicación para rechazarla con su causal u observarla.");
 
         int nivel = Nivel(db.Tabla<Rol>().Where(r => r.Id == aprobador.IdRol).Select(r => r.Nombre).First());
-        // el siguiente aprobador se busca antes de guardar, para no dejar la cadena a medias
+        // El dictamen final (aprobar o rechazar) es siempre del Subgerente: si el Jefe de Oficina aprueba o rechaza, la evaluación
+        // pasa al Subgerente; en el rechazo, el Jefe lo propone con su causal y el Subgerente lo confirma, lo observa o, si el
+        // proyecto es viable, lo aprueba. El siguiente aprobador se busca antes de guardar, para no dejar la cadena a medias.
+        bool propuestaRechazo = d == Rechazar && nivel < 3;
         Usuario? siguiente = null;
-        if (d == Aprobar && nivel < 3)
+        if (d is Aprobar or Rechazar && nivel < 3)
             siguiente = Aprobadores(Roles.Subgerente).FirstOrDefault()
                         ?? throw new ErrorNegocio("No hay un Subgerente activo. El administrador debe crearlo en «Usuarios».");
 
@@ -233,14 +197,20 @@ public class ServicioAprobaciones(IAlmacen db, ServicioSolicitudes solicitudes, 
             pendiente.Decision = d;
             pendiente.Comentario = comentario;
             if (siguiente is not null)
+            {
                 db.Agregar(new Aprobacion { IdSolicitud = s.Id, IdUsuario = siguiente.Id, FechaAsignacion = DateTime.Now });
+                s.IdCausal = propuestaRechazo ? idCausal : null;   // causal propuesta por el Jefe, a la vista del Subgerente
+            }
             else if (d == Observar)
+            {
                 s.Estado = EstadosSolicitud.Observada;
+                s.IdCausal = null;
+            }
             else
             {
-                s.Estado = d;                       // APROBADA (Subgerente) o RECHAZADA (cualquier nivel)
+                s.Estado = d;                       // APROBADA o RECHAZADA, siempre por el Subgerente
                 s.FechaDictamen = DateTime.Now;
-                if (d == Rechazar) s.IdCausal = idCausal;
+                s.IdCausal = d == Rechazar ? idCausal : null;
             }
             db.Guardar();
         });
@@ -251,8 +221,12 @@ public class ServicioAprobaciones(IAlmacen db, ServicioSolicitudes solicitudes, 
             ? db.Tabla<CausalRechazo>().Where(c => c.Id == ic).Select(c => " — causal " + c.Codigo + " · " + c.Descripcion).FirstOrDefault() ?? ""
             : "";
         auditoria.Registrar("DECISION_" + d, robot is null ? aprobador.Id : null, s.Id,
-            $"{quien}: {d.ToLowerInvariant()}{causal}{(comentario is null ? "" : " — " + comentario)}", robot);
+            $"{quien}: {(propuestaRechazo ? "propone el rechazo" : d.ToLowerInvariant())}{causal}{(comentario is null ? "" : " — " + comentario)}", robot);
 
+        if (siguiente is not null && propuestaRechazo)
+            return new ResultadoAprobacion(s.Estado,
+                $"Rechazo propuesto por {quien}{causal}. Pasa al Subgerente {siguiente.NombreCompleto}, que decide el cierre final.",
+                [Evento("APROBACION_PENDIENTE", s, 3, siguiente, $"El Jefe de Oficina propone RECHAZAR{causal}. {comentario}")]);
         if (siguiente is not null)
             return new ResultadoAprobacion(s.Estado, $"Aprobada por {quien}. Pasa al Subgerente {siguiente.NombreCompleto}.",
                 [Evento("APROBACION_PENDIENTE", s, 3, siguiente, comentario)]);

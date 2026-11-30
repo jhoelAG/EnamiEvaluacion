@@ -41,8 +41,11 @@ public class HistorialCambiosTests
         long otra = e.Solicitudes.GuardarBorrador(null, e.DatosCompletos(e.IdFaenaElegible), e.Sesion(e.IdIngeniero)).IdSolicitud;
         a.Enviar(id, e.Sesion(e.IdIngeniero));
         a.Decidir(id, e.Sesion(e.IdJefeCopiapo), ServicioAprobaciones.Rechazar, "Leyes bajo el mínimo.", causal.Id);
+        a.Decidir(id, e.Sesion(e.Db.Tabla<Usuario>().Single(u => u.Correo == "subgerente@enami.cl").Id), ServicioAprobaciones.Rechazar, "Se confirma el rechazo.", causal.Id);
 
-        var rechazo = Assert.Single(e.Auditoria.Buscar(null, null, "DECISION_RECHAZADA", null, null));
+        var rechazos = e.Auditoria.Buscar(null, null, "DECISION_RECHAZADA", null, null);
+        Assert.Equal(2, rechazos.Count());   // la propuesta del Jefe de Oficina y el cierre del Subgerente
+        var rechazo = rechazos.First(x => x.Detalle!.Contains("propone el rechazo"));
         Assert.Contains(causal.Codigo, rechazo.Detalle);
 
         var nro = e.Db.Tabla<SolicitudCredito>().Single(s => s.Id == id).NroSolicitud;

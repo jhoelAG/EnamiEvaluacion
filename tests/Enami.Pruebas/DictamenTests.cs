@@ -72,6 +72,7 @@ public class DictamenTests
         long rechazada = e.Solicitudes.GuardarBorrador(null, e.DatosCompletos(e.IdFaenaElegible), e.Sesion(e.IdIngeniero)).IdSolicitud;
         a.Enviar(rechazada, e.Sesion(e.IdIngeniero));
         a.Decidir(rechazada, e.Sesion(e.IdJefeCopiapo), ServicioAprobaciones.Rechazar, "Leyes bajo el mínimo.", causal.Id);
+        a.Decidir(rechazada, e.Sesion(e.Db.Tabla<Usuario>().Single(u => u.Correo == "subgerente@enami.cl").Id), ServicioAprobaciones.Rechazar, "Se confirma el rechazo.", causal.Id);
         long borrador = e.Solicitudes.GuardarBorrador(null, e.DatosCompletos(e.IdFaenaElegible, 30_000), e.Sesion(e.IdIngeniero)).IdSolicitud;
 
         var c1 = Contenido(d.Generar(rechazada, e.Sesion(e.IdIngeniero))!.Value.Contenido);
