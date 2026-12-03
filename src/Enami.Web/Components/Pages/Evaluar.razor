@@ -6,8 +6,7 @@
 
 <PageTitle>Simulador de VAN · Evaluación Fomento</PageTitle>
 
-<h1 class="h3 mb-1">Simulador de VAN</h1>
-<p class="text-muted mb-3">Prueba rápida con la versión vigente de las fórmulas. No guarda nada: para registrar una evaluación de proyecto use <a href="evaluaciones/nueva">Nueva evaluación de proyecto</a>.</p>
+<h1 class="h3 mb-3">Simulador de VAN</h1>
 
 @if (_vigentes.Count == 0)
 {
@@ -31,10 +30,11 @@ else
     {
         <div class="row g-4">
             <div class="col-lg-5">
+              <div class="card"><div class="card-body">
                 @foreach (var grupo in _plantilla.Variables.Where(v => v.EsNumerica).OrderBy(v => v.Origen).ThenBy(v => v.Orden)
                                                  .GroupBy(v => v.Origen == OrigenVariable.Formulario && !string.IsNullOrEmpty(v.Seccion) ? v.Seccion : Formato.Origen(v.Origen)))
                 {
-                    <h2 class="h6 mt-2">@grupo.Key</h2>
+                    <h2 class="h6 mt-3 mb-2 subtitulo-grupo">@grupo.Key</h2>
                     @foreach (var v in grupo)
                     {
                         <div class="row g-1 mb-1 align-items-center">
@@ -54,6 +54,7 @@ else
                 }
                 <button class="btn btn-primary mt-3" @onclick="Calcular">Calcular</button>
                 <button class="btn btn-outline-secondary mt-3 ms-2" @onclick="Restablecer">Restablecer valores</button>
+              </div></div>
             </div>
 
             <div class="col-lg-7">
@@ -73,7 +74,7 @@ else
                 }
                 else
                 {
-                    <p class="text-muted">Ingrese los datos y presione «Calcular».</p>
+                    <div class="estado-vacio">Ingrese los datos y presione «Calcular» para ver el VAN.</div>
                 }
             </div>
         </div>

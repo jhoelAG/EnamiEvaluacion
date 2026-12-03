@@ -10,10 +10,6 @@
     <h1 class="h3 mb-0">Instrumentos de fomento</h1>
     <button class="btn btn-primary btn-sm" @onclick="Nuevo">Agregar instrumento</button>
 </div>
-<p class="text-muted small mb-3">
-    Cada instrumento tiene sus propias fórmulas de evaluación. Un instrumento nuevo parte con una copia en borrador de las fórmulas de otro,
-    que la Jefatura de Fomento ajusta y aprueba en el <a href="formulas">editor de fórmulas</a>. Desde ese momento se puede elegir al registrar una evaluación de proyecto.
-</p>
 
 @if (_mensaje is not null)
 {
@@ -72,40 +68,41 @@
     </div>
 }
 
-<table class="table table-sm tabla-compacta align-middle">
-    <thead>
-        <tr><th>N°</th><th>Instrumento</th><th>Fórmulas</th><th class="text-end">Evaluaciones</th><th>Estado</th><th></th></tr>
-    </thead>
-    <tbody>
-        @foreach (var v in _lista)
-        {
-            var i = v.Instrumento;
-            <tr class="@(i.Activo ? "" : "text-muted")">
-                <td>@i.Id</td>
-                <td>
-                    @i.Nombre
-                    @if (!string.IsNullOrEmpty(i.Descripcion)) { <div class="small text-muted">@i.Descripcion</div> }
-                </td>
-                <td class="small">
-                    @if (v.VersionVigente is int vv) { <span class="badge text-bg-success">Vigente v@(vv)</span> }
-                    @if (v.VersionBorrador is int vb) { <span class="badge text-bg-warning ms-1">Borrador v@(vb)</span> }
-                    @if (v.VersionVigente is null && v.VersionBorrador is null) { <span class="text-danger">Sin fórmulas</span> }
-                    else if (v.VersionVigente is null) { <div class="text-danger">Aún no se puede evaluar: falta activar la versión.</div> }
-                </td>
-                <td class="text-end">@v.Evaluaciones</td>
-                <td>
-                    @if (i.Activo) { <span class="badge text-bg-success">Activo</span> }
-                    else { <span class="badge text-bg-secondary">Desactivado</span> }
-                </td>
-                <td class="text-end text-nowrap">
-                    <button class="btn btn-link btn-sm" @onclick="() => Editar(v)">Editar</button>
-                    <a class="btn btn-link btn-sm" href="formulas?instrumento=@i.Id">Fórmulas</a>
-                </td>
-            </tr>
-        }
-    </tbody>
-</table>
-<p class="small text-muted">Los instrumentos no se eliminan porque las evaluaciones guardadas los referencian; uno desactivado deja de ofrecerse en las evaluaciones nuevas y las anteriores lo conservan.</p>
+<div class="table-responsive mb-3">
+    <table class="table table-sm tabla-compacta align-middle">
+        <thead>
+            <tr><th>N°</th><th>Instrumento</th><th>Fórmulas</th><th class="text-end">Evaluaciones</th><th>Estado</th><th></th></tr>
+        </thead>
+        <tbody>
+            @foreach (var v in _lista)
+            {
+                var i = v.Instrumento;
+                <tr class="@(i.Activo ? "" : "text-muted")">
+                    <td>@i.Id</td>
+                    <td>
+                        @i.Nombre
+                        @if (!string.IsNullOrEmpty(i.Descripcion)) { <div class="small text-muted">@i.Descripcion</div> }
+                    </td>
+                    <td class="small">
+                        @if (v.VersionVigente is int vv) { <span class="badge text-bg-success">Vigente v@(vv)</span> }
+                        @if (v.VersionBorrador is int vb) { <span class="badge text-bg-warning ms-1">Borrador v@(vb)</span> }
+                        @if (v.VersionVigente is null && v.VersionBorrador is null) { <span class="text-danger">Sin fórmulas</span> }
+                        else if (v.VersionVigente is null) { <div class="text-danger">Aún no se puede evaluar: falta activar la versión.</div> }
+                    </td>
+                    <td class="text-end">@v.Evaluaciones</td>
+                    <td>
+                        @if (i.Activo) { <span class="badge text-bg-success">Activo</span> }
+                        else { <span class="badge text-bg-secondary">Desactivado</span> }
+                    </td>
+                    <td class="text-end text-nowrap">
+                        <button class="btn btn-link btn-sm" @onclick="() => Editar(v)">Editar</button>
+                        <a class="btn btn-link btn-sm" href="formulas?instrumento=@i.Id">Fórmulas</a>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
 
 @code {
     [CascadingParameter] private Task<AuthenticationState> Estado { get; set; } = default!;

@@ -1,9 +1,5 @@
 @* Campos del formulario y variables de una plantilla: sección, orden, tipo, origen, fuente de precarga, opciones y límites. *@
-<p class="small text-muted">
-    Los campos de origen <strong>Formulario</strong> aparecen en la evaluación de proyecto, agrupados por sección y en el orden indicado. Los de <strong>Mantenedor</strong> y <strong>Robot</strong>
-    son valores generales (precios, tasas, tarifa) que se ven en «Variables». La <strong>fuente</strong> precarga el campo con los datos de la faena;
-    los de presupuesto se calculan con las actividades del Anexo 1. Solo los campos numéricos y de lista se pueden usar en las fórmulas.
-</p>
+<p class="small text-muted">Los campos de origen <strong>Formulario</strong> aparecen en la evaluación; <strong>Mantenedor</strong> y <strong>Robot</strong> son valores generales.</p>
 <datalist id="secciones-plantilla">
     @foreach (var s in Plantilla.Variables.Select(v => v.Seccion).Where(s => !string.IsNullOrWhiteSpace(s)).Distinct())
     {

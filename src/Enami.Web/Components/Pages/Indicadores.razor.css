@@ -11,13 +11,13 @@
 .cifra {
     --acento: var(--enami-borde);
     display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; width: 100%; height: 100%;
-    text-align: left; background: #fff; border: 0; border-left: 4px solid var(--acento); border-radius: .5rem;
-    box-shadow: 0 .125rem .25rem rgba(0, 0, 0, .075); padding: .75rem .9rem;
+    text-align: left; background: #fff; border: 0; border: 1px solid var(--enami-borde); border-radius: .625rem;
+    box-shadow: 0 1px 2px rgba(16, 43, 50, .04); padding: .75rem .9rem;
 }
 .cifra:hover { box-shadow: 0 .35rem .8rem rgba(0, 0, 0, .1); }
 .cifra:focus-visible { outline: 2px solid var(--enami-turquesa-oscuro); outline-offset: 2px; }
-.cifra .etiqueta { font-size: .8rem; color: var(--enami-gris-claro); }
-.cifra .valor { font-size: 1.45rem; font-weight: 600; line-height: 1.2; color: var(--enami-texto); white-space: nowrap; }
+.cifra .etiqueta { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--enami-gris-claro); }
+.cifra .valor { font-size: 1.5rem; font-weight: 700; line-height: 1.2; color: var(--enami-texto); white-space: nowrap; }
 .cifra .detalle { font-size: .75rem; color: var(--enami-gris-claro); }
 
 .pipeline { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .75rem; }

@@ -154,7 +154,7 @@
                     }
                     else
                     {
-                        <p class="small text-muted mb-1">Entregas entre @Mes(_produccion.Desde) y @Mes(_produccion.Hasta), según el reporte de recepción. Las leyes se ponderan por el peso seco de cada lote.</p>
+                        <p class="small text-muted mb-1">Reporte de recepción, @Mes(_produccion.Desde) a @Mes(_produccion.Hasta).</p>
                         <table class="table table-sm tabla-compacta mb-2">
                             <thead><tr><th>Mes</th><th class="text-end">Lotes</th><th class="text-end">TMS</th><th class="text-end">Ley Cu</th><th class="text-end">Au</th><th class="text-end">Ag</th></tr></thead>
                             <tbody>
@@ -175,7 +175,7 @@
                                 </tr>
                             </tfoot>
                         </table>
-                        <div class="small text-muted">TMS: toneladas métricas secas. Au y Ag en g/t. El promedio divide por 6 meses aunque alguno no tenga entregas.</div>
+                        <div class="small text-muted">TMS: toneladas métricas secas · Au y Ag en g/t · promedio sobre 6 meses.</div>
                         @if (_editable && _plantilla is not null)
                         {
                             <button class="btn btn-link btn-sm p-0 mt-1" @onclick="() => Precargar(true)">Usar el promedio en los datos del proyecto</button>
@@ -239,7 +239,6 @@
                                 <button class="btn btn-outline-primary btn-sm w-100" @onclick="GuardarRecurso">Guardar</button>
                             </div>
                         </div>
-                        <div class="form-text">Si la categoría ya está registrada, se reemplaza.</div>
                         @if (_errorRecurso is not null) { <div class="alert alert-danger py-2 small mt-2 mb-0">@_errorRecurso</div> }
                     }
                 </div>
@@ -412,21 +411,14 @@
                             }
                         </div>
                     }
-                    <div class="small text-muted mt-4">
-                        Los campos con * son necesarios para calcular; el resto es informativo.
-                        @if (_plantilla.Modo == ModoCalculo.Flujo)
-                        {
-                            <text>La inversión y el plazo del cálculo son el monto y el plazo solicitados. </text>
-                        }
-                        Los precios, el dólar, las tasas y la tarifa de compra se toman del último valor registrado (ver <a href="variables">Variables</a>).
-                    </div>
+                    <div class="small text-muted mt-4">* Campo necesario para el cálculo.</div>
                 }
             </div>
         </div>
 
         @if (!_editable && _detalle is not null)
         {
-            <p class="small text-muted">La evaluación está en estado @_detalle.Solicitud.Estado.ToLowerInvariant().Replace('_', ' ') y no se puede modificar desde aquí.</p>
+            <p class="small text-muted">Solo lectura: la evaluación está <EstadoSolicitud Estado="@_detalle.Solicitud.Estado" />.</p>
         }
 
         @if (_resultado is not null && _plantillaResultado is not null)

@@ -69,34 +69,35 @@
     </div>
 </div>
 
-<table class="table table-sm tabla-compacta align-middle">
-    <thead>
-        <tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Oficina</th><th>Estado</th><th></th></tr>
-    </thead>
-    <tbody>
-        @foreach (var u in Filtrados)
-        {
-            <tr class="@(u.Activo ? "" : "text-muted")">
-                <td>@u.NombreCompleto</td>
-                <td>@u.Correo</td>
-                <td>@Roles.Nombre(u.Rol)</td>
-                <td>@(u.Oficina ?? "—")</td>
-                <td>
-                    @if (u.Activo) { <span class="badge text-bg-success">Habilitado</span> }
-                    else { <span class="badge text-bg-secondary">Deshabilitado</span> }
-                </td>
-                <td class="text-end text-nowrap">
-                    <button class="btn btn-link btn-sm" @onclick="() => Editar(u)">Editar</button>
-                    @if (u.Id != _yo?.Id)
-                    {
-                        <button class="btn btn-link btn-sm @(u.Activo ? "text-danger" : "")" @onclick="() => CambiarEstado(u)">@(u.Activo ? "Deshabilitar" : "Habilitar")</button>
-                    }
-                </td>
-            </tr>
-        }
-    </tbody>
-</table>
-<p class="small text-muted">Los usuarios no se eliminan para conservar la trazabilidad de sus acciones; un usuario deshabilitado no puede ingresar y pierde la sesión abierta en menos de un minuto.</p>
+<div class="table-responsive mb-3">
+    <table class="table table-sm tabla-compacta align-middle">
+        <thead>
+            <tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Oficina</th><th>Estado</th><th></th></tr>
+        </thead>
+        <tbody>
+            @foreach (var u in Filtrados)
+            {
+                <tr class="@(u.Activo ? "" : "text-muted")">
+                    <td>@u.NombreCompleto</td>
+                    <td>@u.Correo</td>
+                    <td>@Roles.Nombre(u.Rol)</td>
+                    <td>@(u.Oficina ?? "—")</td>
+                    <td>
+                        @if (u.Activo) { <span class="badge text-bg-success">Habilitado</span> }
+                        else { <span class="badge text-bg-secondary">Deshabilitado</span> }
+                    </td>
+                    <td class="text-end text-nowrap">
+                        <button class="btn btn-link btn-sm" @onclick="() => Editar(u)">Editar</button>
+                        @if (u.Id != _yo?.Id)
+                        {
+                            <button class="btn btn-link btn-sm @(u.Activo ? "text-danger" : "")" @onclick="() => CambiarEstado(u)">@(u.Activo ? "Deshabilitar" : "Habilitar")</button>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
 
 @code {
     [CascadingParameter] private Task<AuthenticationState> Estado { get; set; } = default!;

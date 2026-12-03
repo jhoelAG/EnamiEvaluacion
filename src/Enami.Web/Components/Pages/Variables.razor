@@ -13,7 +13,7 @@
 }
 else
 {
-    <div class="row g-2 align-items-end mb-3">
+    <div class="row g-2 align-items-end mb-3 mx-0 filtros-vista">
         <div class="col-md-6">
             <label class="form-label" for="instrumento">Instrumento de fomento</label>
             <select id="instrumento" class="form-select" value="@_p?.Id" @onchange="Cambiar">
@@ -28,30 +28,28 @@ else
 
 @if (_p is not null)
 {
-    <table class="table table-sm align-middle">
-        <thead><tr><th>Código</th><th>Nombre</th><th>Sección</th><th>Origen</th><th class="text-end">Valor por defecto</th><th>Unidad</th><th class="text-end">Mínimo</th><th class="text-end">Máximo</th><th>Último valor registrado</th></tr></thead>
-        <tbody>
-            @foreach (var v in _p.Variables.Where(x => x.EsNumerica).OrderBy(x => x.Origen).ThenBy(x => x.Orden))
-            {
-                <tr>
-                    <td><code>@v.Codigo</code></td>
-                    <td>@v.Nombre</td>
-                    <td class="small">@v.Seccion</td>
-                    <td>@Formato.Origen(v.Origen)</td>
-                    <td class="text-end">@Formato.Numero(v.ValorPorDefecto)</td>
-                    <td>@v.Unidad</td>
-                    <td class="text-end">@(v.Minimo is null ? "—" : Formato.Numero(v.Minimo.Value))</td>
-                    <td class="text-end">@(v.Maximo is null ? "—" : Formato.Numero(v.Maximo.Value))</td>
-                    <td class="small">@(_ultimos.TryGetValue(v.Codigo, out var u) ? $"{Formato.Numero(u.Valor)} · {u.Fuente} · {u.Fecha:dd-MM-yyyy}" : "—")</td>
-                </tr>
-            }
-        </tbody>
-    </table>
+    <div class="table-responsive mb-3">
+        <table class="table table-sm align-middle">
+            <thead><tr><th>Código</th><th>Nombre</th><th>Sección</th><th>Origen</th><th class="text-end">Valor por defecto</th><th>Unidad</th><th class="text-end">Mínimo</th><th class="text-end">Máximo</th><th>Último valor registrado</th></tr></thead>
+            <tbody>
+                @foreach (var v in _p.Variables.Where(x => x.EsNumerica).OrderBy(x => x.Origen).ThenBy(x => x.Orden))
+                {
+                    <tr>
+                        <td><code>@v.Codigo</code></td>
+                        <td>@v.Nombre</td>
+                        <td class="small">@v.Seccion</td>
+                        <td>@Formato.Origen(v.Origen)</td>
+                        <td class="text-end">@Formato.Numero(v.ValorPorDefecto)</td>
+                        <td>@v.Unidad</td>
+                        <td class="text-end">@(v.Minimo is null ? "—" : Formato.Numero(v.Minimo.Value))</td>
+                        <td class="text-end">@(v.Maximo is null ? "—" : Formato.Numero(v.Maximo.Value))</td>
+                        <td class="small">@(_ultimos.TryGetValue(v.Codigo, out var u) ? $"{Formato.Numero(u.Valor)} · {u.Fuente} · {u.Fecha:dd-MM-yyyy}" : "—")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
 }
-<p class="small text-muted">
-    El dólar y los precios de los minerales se consultan por API y también se pueden ingresar a mano en <a href="mercado">Dólar y minerales</a>.
-    Al evaluar se usa el último valor registrado; si no hay ninguno, el valor por defecto de las fórmulas.
-</p>
 
 @code {
     private List<PlantillaCalculo> _vigentes = [];

@@ -10,6 +10,7 @@ public static class Graficos
 {
     // Colores de marca validados para gráficos (paleta categórica de dos series, apta para daltonismo):
     public const string Turquesa = "#00A396", TurquesaSuave = "#E3F7F5", Naranjo = "#F88D2B", NaranjoSuave = "#FEF0E3";
+    public const string Rojo = "#C2453D", RojoSuave = "#FBE9E8";
     public const string Grilla = "#E2DEE4", TextoSecundario = "#7D8285";
 
     /// <summary>Número para atributos SVG (siempre con punto decimal, sin importar la cultura).</summary>

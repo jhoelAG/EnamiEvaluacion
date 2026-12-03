@@ -80,10 +80,7 @@
 {
     <button class="btn btn-outline-primary btn-sm mb-2" @onclick="Agregar">Agregar actividad</button>
 }
-<div class="small text-muted mb-3">
-    Reconocimiento: ENAMI aporta el % indicado del costo como capital de riesgo. Crédito para el desarrollo: ENAMI presta el % indicado
-    (por defecto la mitad) y el beneficiario lo devuelve, por eso también se suma a su aporte. Costos medios de la tarificación ENAMI 2026; se pueden corregir en cada actividad.
-</div>
+<div class="small text-muted mb-3">Costos medios de la tarificación ENAMI 2026. Reconocimiento: aporte de ENAMI como capital de riesgo. Desarrollo: préstamo que devuelve el beneficiario.</div>
 
 @code {
     [Parameter, EditorRequired] public List<DatosLineaPresupuesto> Lineas { get; set; } = [];

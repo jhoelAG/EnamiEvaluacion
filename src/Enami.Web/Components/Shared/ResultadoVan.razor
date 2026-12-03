@@ -5,7 +5,7 @@
             <div class="small opacity-75">Dictamen</div>
             <div class="veredicto">@(Resultado.Viable ? "Viable" : "No viable")</div>
         </div>
-        <div class="text-end small opacity-75">@Resultado.Plantilla<br />versión @Resultado.VersionPlantilla de las fórmulas</div>
+        <div class="text-end small opacity-75">@Resultado.Plantilla@(Resultado.Plantilla.Contains("versión", StringComparison.OrdinalIgnoreCase) ? "" : $" · versión {Resultado.VersionPlantilla}")</div>
     </div>
     <div class="dictamen-cifras">
         @if (Resultado.Modo == ModoCalculo.Escenarios)

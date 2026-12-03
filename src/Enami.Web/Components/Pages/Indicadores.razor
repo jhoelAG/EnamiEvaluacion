@@ -29,7 +29,7 @@
 </div>
 
 @* Barra de filtros *@
-<div class="card border-0 shadow-sm mb-3">
+<div class="card mb-3">
     <div class="card-body py-2 d-flex flex-wrap align-items-center gap-2">
         <span class="small text-muted fw-semibold me-1">Filtros</span>
         <select class="form-select form-select-sm filtro" aria-label="Oficina" @bind="_oficina" @bind:after="CambiarOficina">
@@ -62,7 +62,6 @@
                 <button class="btn btn-link btn-sm p-0 ms-1" @onclick="LimpiarFiltros">Limpiar todo</button>
             </div>
         }
-        <span class="small text-muted ms-auto d-none d-lg-inline">Consejo: haga clic en un mes, un instrumento o un ingeniero para filtrar.</span>
     </div>
 </div>
 
@@ -78,14 +77,14 @@
             </button>
         </div>
         <div class="col-6 col-md-4 col-xl-2">
-            <button class="cifra" @onclick='() => _tab = "proceso"' style="--acento:@Graficos.Naranjo">
+            <button class="cifra" @onclick='() => _tab = "proceso"'>
                 <span class="etiqueta">En curso hoy</span>
                 <span class="valor">@g.EnCurso.Sum(e => e.Cantidad).ToString("N0", Formato.Chile)</span>
                 <span class="detalle">@Formato.Dolares((double)g.EnCurso.Sum(e => e.Monto)) en trámite</span>
             </button>
         </div>
         <div class="col-6 col-md-4 col-xl-2">
-            <button class="cifra" @onclick='() => _tab = "resumen"' style="--acento:@Graficos.Turquesa">
+            <button class="cifra" @onclick='() => _tab = "resumen"'>
                 <span class="etiqueta">Tasa de aprobación</span>
                 <span class="valor">@(_aprobadas + _rechazadas == 0 ? "—" : Pct(100.0 * _aprobadas / (_aprobadas + _rechazadas)))</span>
                 <span class="detalle">@_aprobadas aprobadas · @_rechazadas rechazadas</span>
@@ -163,7 +162,7 @@
                         foreach (var c in g.Causales)
                         {
                             <Barra Etiqueta="@($"{c.Codigo} · {c.Descripcion}")" Ancho="@(100.0 * c.Veces / max)" Texto="@($"{c.Veces.ToString(Formato.Chile)} · {Pct(c.Porcentaje)}")"
-                                   Color="@Graficos.Naranjo" Pista="@Graficos.NaranjoSuave" />
+                                   Color="@Graficos.Rojo" Pista="@Graficos.RojoSuave" />
                         }
                     }
                 </div></div>
@@ -219,7 +218,7 @@
     {
         <div class="card border-0 shadow-sm mb-3"><div class="card-body">
             <h2 class="h6 mb-1">Evaluaciones en curso hoy</h2>
-            <p class="small text-muted mb-3">Dónde está cada evaluación sin dictamen y hace cuántas horas hábiles espera en esa etapa. En naranjo, las etapas donde alguna supera el plazo de recordatorio (@Plazos.HorasRecordatorio h hábiles).</p>
+            <p class="small text-muted mb-3">Evaluaciones sin dictamen por etapa. En naranjo, las que superan el plazo de recordatorio (@Plazos.HorasRecordatorio h hábiles).</p>
             @if (g.EnCurso.Count == 0) { <p class="text-muted small mb-0">No hay evaluaciones en curso con estos filtros.</p> }
             else
             {
@@ -363,7 +362,7 @@
     }
     else if (_tab == "kpi")
     {
-        <p class="small text-muted mb-2">Indicadores clave (KPI) con los que se mide si la plataforma cumple sus objetivos (sección 4.1 del informe).
+        <p class="small text-muted mb-2">Cumplimiento de los objetivos de la plataforma.
             Estos cuatro se filtran por período y oficina.</p>
         <div class="row g-3 mb-3">
             <Tarjeta Nombre="Tiempo promedio de tramitación" Valor="@ValorTpe"
@@ -627,7 +626,7 @@
         _seriesMes =
         [
             new("Aprobadas", Graficos.Turquesa, _mesesFecha.Select(m => (double)_g.PorMesYOficina.Where(f => f.Mes == m).Sum(f => f.Aprobadas)).ToList()),
-            new("Rechazadas", Graficos.Naranjo, _mesesFecha.Select(m => (double)_g.PorMesYOficina.Where(f => f.Mes == m).Sum(f => f.Rechazadas)).ToList()),
+            new("Rechazadas", Graficos.Rojo, _mesesFecha.Select(m => (double)_g.PorMesYOficina.Where(f => f.Mes == m).Sum(f => f.Rechazadas)).ToList()),
         ];
     }
 

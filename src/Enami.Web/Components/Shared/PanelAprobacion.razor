@@ -90,16 +90,15 @@
                     <div class="d-flex flex-wrap gap-2">
                         @if (_viable != false)
                         {
-                            <button class="btn btn-success btn-sm" disabled="@_ocupado" @onclick="() => Decidir(ServicioAprobaciones.Aprobar)">Aprobar</button>
+                            <button class="btn btn-success" disabled="@_ocupado" @onclick="() => Decidir(ServicioAprobaciones.Aprobar)">Aprobar</button>
                         }
-                        <button class="btn btn-warning btn-sm" disabled="@_ocupado" @onclick="() => Decidir(ServicioAprobaciones.Observar)">Observar</button>
-                        <button class="btn btn-danger btn-sm" disabled="@_ocupado" @onclick="() => Decidir(ServicioAprobaciones.Rechazar)">@(_esJefe ? "Proponer rechazo" : "Rechazar (cierre final)")</button>
+                        <button class="btn btn-outline-warning" disabled="@_ocupado" @onclick="() => Decidir(ServicioAprobaciones.Observar)">Observar</button>
+                        <button class="btn btn-outline-danger ms-sm-auto" disabled="@_ocupado" @onclick="() => Decidir(ServicioAprobaciones.Rechazar)">@(_esJefe ? "Proponer rechazo" : "Rechazar (cierre final)")</button>
                     </div>
                     @if (_esJefe)
                     {
-                        <div class="form-text">Si aprueba o propone el rechazo, la evaluación pasa al Subgerente, que emite el dictamen final.</div>
+                        <div class="form-text">Aprobar o proponer el rechazo envía la evaluación al Subgerente.</div>
                     }
-                    <div class="form-text">Por seguridad, las decisiones se toman solo aquí, con su sesión iniciada; el correo únicamente avisa.</div>
                 </div>
             }
             else if (_pendiente is not null)

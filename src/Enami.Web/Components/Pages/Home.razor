@@ -2,10 +2,11 @@
 @inject ServicioFichas Fichas
 @inject ServicioSolicitudes Solicitudes
 @inject IRepositorioPlantillas Plantillas
+@inject ServicioAprobaciones Aprobaciones
 
 <PageTitle>Inicio · Evaluación Fomento</PageTitle>
 
-<h1 class="h3 mb-1">Hola, @_usuario?.NombreCompleto</h1>
+<h1 class="h3 mb-1">Resumen de actividad</h1>
 <p class="text-muted mb-4">@Roles.Nombre(_usuario?.Rol ?? "")@(_usuario?.Oficina is null ? " · alcance nacional" : " · " + _usuario.Oficina)</p>
 
 <div class="row g-3 mb-4">
@@ -30,7 +31,7 @@
     </div>
     <div class="col-6 col-lg-3">
         <div class="card h-100 indicador acento"><div class="card-body">
-            <div class="text-muted small">Evaluaciones de proyecto visibles para su rol</div>
+            <div class="text-muted small">Evaluaciones visibles</div>
             <div class="fs-3 fw-semibold">@_solicitudes.Count</div>
         </div></div>
     </div>
@@ -44,6 +45,14 @@
             <Authorized>Vaya a <a href="planillas">Cargar planillas</a> y suba las fichas de ENAMI.</Authorized>
             <NotAuthorized>Pida al administrador que cargue las planillas de ENAMI.</NotAuthorized>
         </AuthorizeView>
+    </div>
+}
+
+@if (_pendientes > 0)
+{
+    <div class="alert alert-primary d-flex flex-wrap align-items-center justify-content-between gap-2 py-2">
+        <span><strong>@(_pendientes == 1 ? "Una evaluación espera su decisión." : $"{_pendientes} evaluaciones esperan su decisión.")</strong></span>
+        <a class="btn btn-primary btn-sm" href="evaluaciones">Revisar</a>
     </div>
 }
 
@@ -78,15 +87,14 @@
     <div class="col-lg-5">
         <h2 class="h5">Fórmulas vigentes</h2>
         <table class="table table-sm tabla-compacta">
-            <thead><tr><th>Instrumento de fomento</th><th>Versión</th><th>Aprobada por</th></tr></thead>
+            <thead><tr><th>Instrumento de fomento</th><th class="text-end">Versión</th></tr></thead>
             <tbody>
                 @foreach (var p in Plantillas.Listar().Where(p => p.Estado == EstadoPlantilla.Vigente))
                 {
-                    <tr><td>@p.Instrumento</td><td>v@(p.Version)</td><td>@(p.AprobadaPor ?? "—")</td></tr>
+                    <tr><td>@p.Instrumento</td><td class="text-end"><span class="badge text-bg-success">v@(p.Version)</span></td></tr>
                 }
             </tbody>
         </table>
-        <p class="small text-muted">Los instrumentos de reconocimiento de recursos se evalúan con el Anexo 2 de la planilla de ENAMI; el resto parte con una plantilla de referencia que la Jefatura de Fomento ajusta en «Fórmulas» y aprueba como una versión nueva.</p>
     </div>
 </div>
 
@@ -95,11 +103,13 @@
     private UsuarioSesion? _usuario;
     private (int Productores, int Faenas, int FaenasElegibles) _totales;
     private IReadOnlyList<SolicitudVista> _solicitudes = [];
+    private int _pendientes;
 
     protected override async Task OnInitializedAsync()
     {
         _usuario = await Estado.UsuarioAsync();
         _totales = Fichas.Totales();
         _solicitudes = Solicitudes.Listar(_usuario);
+        _pendientes = _usuario is null ? 0 : Aprobaciones.PendientesDe(_usuario.Id).Count();
     }
 }

@@ -21,10 +21,10 @@
     --enami-naranjo-oscuro: #C8650F;
     --enami-naranjo-suave: #FEF0E3;
     --enami-gris: #53585F;
-    --enami-gris-claro: #7D8285;
-    --enami-borde: #E2DEE4;
-    --enami-fondo: #F4F1F5;
-    --enami-texto: #2E3236;
+    --enami-gris-claro: #586770;
+    --enami-borde: #DCE5E7;
+    --enami-fondo: #F3F6F7;
+    --enami-texto: #192D36;
 
     /* Bootstrap: el «primario» pasa a ser el turquesa oscuro de ENAMI */
     --bs-primary: var(--enami-turquesa-oscuro);
@@ -64,7 +64,7 @@ a:hover, .btn-link:hover { color: var(--enami-turquesa-profundo); }
 .text-muted, .form-text { color: var(--enami-gris-claro) !important; }
 
 /* ---- Botones ---- */
-.btn { font-weight: 600; border-radius: 6px; }
+.btn { font-weight: 700; border-radius: .5rem; }
 
 .btn-primary {
     --bs-btn-bg: var(--enami-turquesa-oscuro);
@@ -114,8 +114,8 @@ a:hover, .btn-link:hover { color: var(--enami-turquesa-profundo); }
 /* ---- Tarjetas, tablas y alertas ---- */
 .card {
     border: 1px solid var(--enami-borde);
-    border-radius: 10px;
-    box-shadow: 0 1px 2px rgba(83, 88, 95, .06);
+    border-radius: .75rem;
+    box-shadow: 0 2px 6px rgba(25, 45, 54, .05);
 }
 
 .card .h6, .card h2.h6 { color: var(--enami-turquesa-profundo); }
@@ -129,18 +129,18 @@ a:hover, .btn-link:hover { color: var(--enami-turquesa-profundo); }
 
 .table {
     --bs-table-bg: #fff;
-    --bs-table-striped-bg: #FAF8FB;
+    --bs-table-striped-bg: #F6F8F9;
     --bs-table-active-bg: var(--enami-turquesa-suave);
     --bs-table-hover-bg: var(--enami-turquesa-suave);
 }
 
 .table > thead th {
-    background: #fff;
-    color: var(--enami-gris);
-    font-weight: 600;
-    font-size: .82rem;
+    background: #ECF2F3;
+    color: var(--enami-texto);
+    font-weight: 700;
+    font-size: .875rem;
     vertical-align: bottom;
-    border-bottom: 2px solid var(--enami-turquesa);
+    border-bottom: 1px solid #CEDBDD;
 }
 .table > tbody > tr:last-child > td { border-bottom-color: transparent; }
 .table { border-radius: 8px; overflow: hidden; }
@@ -155,7 +155,7 @@ a:hover, .btn-link:hover { color: var(--enami-turquesa-profundo); }
 .text-bg-warning { background-color: var(--enami-naranjo) !important; color: #1F2326 !important; }
 .badge { font-weight: 700; letter-spacing: .02em; }
 
-.content { padding-top: 1.25rem; }
+.content { padding-block: clamp(1.25rem, 3vw, 2.5rem); }
 
 h1:focus { outline: none; }
 
@@ -191,20 +191,29 @@ h1:focus { outline: none; }
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 16px;
+    padding: clamp(1rem, 4vw, 3rem);
     background:
-        linear-gradient(180deg, var(--enami-turquesa) 0, var(--enami-turquesa-medio) 42%, var(--enami-fondo) 42%);
+        radial-gradient(ellipse at top right, #16796F, transparent 60%),
+        linear-gradient(145deg, #102D35, #00564F);
 }
 
 .cuenta-tarjeta {
     width: 100%;
-    max-width: 400px;
+    max-width: 450px;
     background: #fff;
     border: 1px solid var(--enami-borde);
-    border-top: 5px solid var(--enami-naranjo);
-    border-radius: 12px;
-    padding: 32px 28px;
-    box-shadow: 0 12px 32px rgba(0, 86, 79, .18);
+    border-top: 4px solid var(--enami-turquesa);
+    border-radius: 1rem;
+    padding: clamp(1.25rem, 5vw, 2.5rem);
+    box-shadow: 0 24px 56px rgba(7, 25, 30, .28);
+}
+
+
+.form-label { font-weight: 700; }
+
+:where(a, button, input, select, textarea):focus-visible {
+    outline: 2px solid var(--enami-turquesa-oscuro);
+    outline-offset: 2px;
 }
 
 /* Nombre de la empresa en texto (el logotipo oficial se puede agregar en wwwroot cuando ENAMI lo entregue) */
@@ -235,7 +244,7 @@ h1:focus { outline: none; }
 /* Campos en blanco sobre el fondo gris de la página */
 .form-control, .form-select, .input-group-text { background-color: #fff; }
 .input-group-text { color: var(--enami-gris); }
-.form-control:disabled, .form-select:disabled { background-color: #F7F5F8; }
+.form-control:disabled, .form-select:disabled { background-color: #EDF2F3; }
 
 code { color: var(--enami-turquesa-profundo); }
 
@@ -322,3 +331,170 @@ code { color: var(--enami-turquesa-profundo); }
 @media (prefers-reduced-motion: no-preference) {
     .barra-dictamen .sello { transition: background-color .2s, color .2s; }
 }
+
+/* Ritmo común de las vistas de trabajo y sus filtros. */
+.content { max-width: 100rem; margin-inline: auto; }
+.content h1.h3 {
+    font-size: clamp(1.55rem, 2.2vw, 2.15rem);
+    letter-spacing: -.025em;
+    line-height: 1.15;
+}
+.content .card { --bs-card-spacer-x: clamp(1rem, 1.6vw, 1.5rem); }
+.content .indicador .fs-3 { font-variant-numeric: tabular-nums; line-height: 1.25; }
+.content .indicador .card-body > :first-child { font-weight: 700; }
+.content .table-responsive { background: white; border: 1px solid var(--enami-borde); border-radius: .625rem; }
+.content .table-responsive > .table { margin-bottom: 0; }
+.content .table:not(.table-sm) > :not(caption) > * > * { padding: .65rem .85rem; }
+.filtros-vista {
+    padding: .5rem .85rem 1rem;
+    background: white;
+    border: 1px solid var(--enami-borde);
+    border-radius: .75rem;
+}
+@media (max-width: 767.98px) {
+    .content .d-flex:has(> h1) { flex-wrap: wrap; gap: .5rem; }
+    .content .filtros-vista > .col-auto { flex: 1 1 10rem; min-width: 0; }
+}
+
+/* =========================================================================
+   Rediseño visual (diciembre 2026): jerarquía sobria, estados suaves y tablas uniformes.
+   Solo estilos; no cambia el comportamiento de ninguna pantalla.
+   ========================================================================= */
+
+/* ---- Títulos de página: oscuros y de tamaño contenido ---- */
+.content h1.h3 {
+    font-size: 1.6rem;
+    font-weight: 700;
+    color: var(--enami-texto);
+    letter-spacing: -.015em;
+    line-height: 1.2;
+}
+.content > .d-flex:has(> h1), .content > .d-flex:has(> div > h1) { margin-bottom: 1.25rem !important; gap: .75rem; }
+.content > .d-flex + p.text-muted { margin-top: -.75rem; }
+.table a:not(.btn) { text-decoration: none; font-weight: 600; }
+.table a:not(.btn):hover { text-decoration: underline; }
+.content h2.h5, .content h2.h4 { font-size: 1.15rem; font-weight: 700; color: var(--enami-texto); }
+.card .h6, .card h2.h6 { color: var(--enami-texto); font-weight: 700; }
+.card-body > h2.h6:first-child, .card-body > h3.h6:first-child { font-size: 1rem; }
+
+/* ---- Tarjetas ---- */
+.card { border-color: var(--enami-borde); border-radius: .625rem; box-shadow: 0 1px 2px rgba(16, 43, 50, .04); }
+.content .card { --bs-card-spacer-y: 1.15rem; --bs-card-spacer-x: 1.25rem; }
+
+/* Cifras del inicio: sin franjas de color, número destacado */
+.indicador, .indicador.acento { border-top: 1px solid var(--enami-borde); }
+.indicador .card-body > :first-child {
+    font-size: .74rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--enami-gris-claro) !important;
+}
+.indicador .fs-3 { color: var(--enami-texto); font-weight: 700; font-size: 1.9rem !important; }
+
+/* ---- Tablas ---- */
+.table > thead th {
+    background: #F6F8F9;
+    color: var(--enami-gris);
+    font-size: .74rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .045em;
+    border-bottom: 1px solid var(--enami-borde);
+    white-space: nowrap;
+}
+.content table.table { box-shadow: 0 0 0 1px var(--enami-borde); border-radius: .5rem; }
+.content .table-responsive > table.table, .content .card table.table { box-shadow: none; }
+.content .card .table-responsive { border: 0; }
+.table > tbody > tr > td { border-bottom-color: #EDF1F2; }
+.table-hover > tbody > tr:hover > * { --bs-table-bg-state: #F3FAF9; }
+.table a.btn-link, .table .btn-link { text-decoration: none; font-weight: 600; }
+.table .btn-link.text-danger:hover, .table a.text-danger:hover { text-decoration: underline; }
+
+/* Códigos en tablas (acciones de auditoría, variables): etiqueta neutra */
+.table td code {
+    font-size: .74rem; color: var(--enami-gris); background: #EEF2F3;
+    padding: .1rem .4rem; border-radius: .3rem; white-space: nowrap;
+}
+.table td div > code, .table td .small code { white-space: normal; overflow-wrap: anywhere; }
+
+/* ---- Insignias de estado: fondo suave y texto oscuro (contraste AA) ---- */
+.badge { font-weight: 700; letter-spacing: .01em; border-radius: 999px; padding: .3em .7em; }
+.badge.text-bg-success { background-color: #E3F4EA !important; color: #0F5132 !important; }
+.badge.text-bg-danger { background-color: #FCE8E8 !important; color: #8A1C1C !important; }
+.badge.text-bg-warning { background-color: #FEEEDC !important; color: #7A3E06 !important; }
+.badge.text-bg-primary, .badge.text-bg-info { background-color: #DDF3F0 !important; color: var(--enami-turquesa-profundo) !important; }
+.badge.text-bg-secondary, .badge.text-bg-light { background-color: #EDF0F2 !important; color: #3B4750 !important; border: 0 !important; }
+.badge.estado::before {
+    content: ""; display: inline-block; width: .45em; height: .45em; border-radius: 50%;
+    background: currentColor; margin-right: .4em; vertical-align: .12em;
+}
+
+/* ---- Botones ---- */
+.btn { font-weight: 600; border-radius: .45rem; }
+.btn-sm { padding: .3rem .7rem; }
+.btn-outline-secondary { --bs-btn-color: var(--enami-gris); --bs-btn-border-color: #C9D3D6; --bs-btn-hover-bg: #EEF2F3; --bs-btn-hover-color: var(--enami-texto); --bs-btn-hover-border-color: #B8C4C8; }
+.btn-success { --bs-btn-bg: #157347; --bs-btn-border-color: #157347; --bs-btn-hover-bg: #0F5C38; --bs-btn-hover-border-color: #0F5C38; }
+.btn-outline-warning { --bs-btn-color: #8A4A0B; --bs-btn-border-color: #E9A15A; --bs-btn-hover-bg: var(--enami-naranjo-suave); --bs-btn-hover-color: #7A3E06; --bs-btn-hover-border-color: var(--enami-naranjo); --bs-btn-active-bg: #FCDDBF; --bs-btn-active-color: #7A3E06; }
+.btn-outline-danger { --bs-btn-color: #A12626; --bs-btn-border-color: #E3A3A3; --bs-btn-hover-bg: #FCE8E8; --bs-btn-hover-color: #8A1C1C; --bs-btn-hover-border-color: #C94C4C; --bs-btn-active-bg: #F8D3D3; --bs-btn-active-color: #8A1C1C; }
+
+/* ---- Formularios ---- */
+.form-label { font-weight: 600; font-size: .9rem; color: var(--enami-texto); margin-bottom: .3rem; }
+.form-control, .form-select { border-color: #CFD8DB; border-radius: .45rem; }
+.form-control::placeholder { color: #8A979C; }
+.form-text { font-size: .8rem; }
+
+/* ---- Alertas ---- */
+.alert { border-radius: .55rem; font-size: .95rem; }
+.alert-primary { --bs-alert-bg: var(--enami-turquesa-suave); --bs-alert-border-color: #B3EBE5; --bs-alert-color: var(--enami-turquesa-profundo); --bs-alert-link-color: var(--enami-turquesa-profundo); }
+.alert-danger { --bs-alert-bg: #FCE8E8; --bs-alert-border-color: #F2C0C0; --bs-alert-color: #8A1C1C; }
+
+/* ---- Pestañas ---- */
+.nav-tabs { border-bottom-color: var(--enami-borde); gap: .25rem; }
+.nav-tabs .nav-link { color: var(--enami-gris); font-weight: 600; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: .55rem .9rem; }
+.nav-tabs .nav-link:hover { color: var(--enami-texto); border-bottom-color: #C9D3D6; }
+.nav-tabs .nav-link.active { color: var(--enami-turquesa-profundo); background: transparent; border-bottom-color: var(--enami-turquesa-oscuro); }
+
+/* ---- Formulario de evaluación ---- */
+.seccion-formulario { color: var(--enami-texto); border-left-color: var(--enami-turquesa-oscuro); font-size: .98rem; }
+.ficha dt { font-weight: 600; color: var(--enami-gris-claro); font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; }
+.barra-dictamen { border-radius: .625rem .625rem 0 0; }
+.dictamen { border-radius: .625rem; }
+.dictamen-cabecera.viable { background: #146C43; }
+.dictamen-cabecera.no-viable { background: #9B2C2C; }
+.dictamen-cifras .valor { color: var(--enami-texto); font-weight: 700; }
+
+/* ---- Barra superior ---- */
+.contexto-app { font-weight: 600; color: var(--enami-gris); }
+
+/* Estado vacío (sin resultados todavía) */
+.estado-vacio {
+    border: 1px dashed #C9D3D6; border-radius: .625rem; background: #fff;
+    color: var(--enami-gris-claro); padding: 2.5rem 1.5rem; text-align: center;
+}
+.subtitulo-grupo { font-size: .74rem !important; text-transform: uppercase; letter-spacing: .05em; color: var(--enami-gris-claro) !important; }
+.card-body > .subtitulo-grupo:first-child { margin-top: 0 !important; }
+
+/* ---- Ingreso: diseño original, con el turquesa profundo del menú en la franja superior ---- */
+.cuenta-fondo {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: linear-gradient(180deg, #00655C 0, #00564F 42%, var(--enami-fondo) 42%);
+}
+
+.cuenta-tarjeta {
+    width: 100%;
+    max-width: 400px;
+    background: #fff;
+    border: 1px solid var(--enami-borde);
+    border-top: 5px solid var(--enami-naranjo);
+    border-radius: 12px;
+    padding: 32px 28px;
+    box-shadow: 0 12px 32px rgba(0, 86, 79, .18);
+}
+
+/* Tarjetas «sin borde con sombra» de Bootstrap: mismo estilo que el resto */
+.content .card.border-0.shadow-sm { border: 1px solid var(--enami-borde) !important; box-shadow: 0 1px 2px rgba(16, 43, 50, .04) !important; }
+
+/* Logo oficial en la tarjeta de ingreso */
+.logo-ingreso { width: 190px; max-width: 70%; height: auto; display: block; margin: 0 auto; }
+.cuenta-tarjeta .marca-subtitulo { padding-top: .6rem; border-top: 1px solid var(--enami-borde); display: inline-block; }

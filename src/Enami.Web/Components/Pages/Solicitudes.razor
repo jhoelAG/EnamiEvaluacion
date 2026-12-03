@@ -13,8 +13,6 @@
     </AuthorizeView>
 </div>
 
-<p class="text-muted small">@Alcance</p>
-
 @if (_pendientes.Count > 0)
 {
     <div class="alert alert-primary py-2">
@@ -52,8 +50,8 @@ else
     <div class="table-responsive">
         <table class="table table-sm tabla-compacta align-middle">
             <thead>
-                <tr><th>N.º</th><th>Ingreso</th><th>Productor</th><th>Faena</th><th>Oficina</th><th>Instrumento</th>
-                    <th class="text-end">Monto</th><th class="text-end">VAN</th><th>Estado</th><th>Ingeniero</th></tr>
+                <tr><th>N.º</th><th>Ingreso</th><th>Productor</th><th>Faena</th>@if (VerOficina) { <th>Oficina</th> }<th>Instrumento</th>
+                    <th class="text-end">Monto</th><th class="text-end">VAN</th><th>Estado</th>@if (VerIngeniero) { <th>Ingeniero</th> }</tr>
             </thead>
             <tbody>
                 @foreach (var s in _lista.Skip((_pagina - 1) * TamanoPagina).Take(TamanoPagina))
@@ -63,7 +61,7 @@ else
                         <td class="num">@s.FechaIngreso.ToString("dd-MM-yyyy")</td>
                         <td>@s.Productor<div class="small text-muted">@s.RutProductor</div></td>
                         <td>@s.Faena<div class="small text-muted">@s.CodigoFaena</div></td>
-                        <td>@(s.Oficina ?? "—")</td>
+                        @if (VerOficina) { <td>@(s.Oficina ?? "—")</td> }
                         <td>@s.Instrumento</td>
                         <td class="text-end">@Formato.Dolares((double)s.Monto)</td>
                         <td class="text-end @(s.UltimoVan < 0 ? "text-danger" : "")">@(s.UltimoVan is decimal v ? Formato.Dolares((double)v) : "—")</td>
@@ -71,7 +69,7 @@ else
                             <EstadoSolicitud Estado="@s.Estado" />
                             @if (_pendientes.Contains(s.Id)) { <div class="small fw-semibold text-primary">Espera su decisión</div> }
                         </td>
-                        <td>@s.Ingeniero</td>
+                        @if (VerIngeniero) { <td>@s.Ingeniero</td> }
                     </tr>
                 }
             </tbody>
@@ -94,6 +92,10 @@ else
     private string ResumenLista => Paginas == 1
         ? (_lista.Count == 1 ? "1 evaluación." : $"{_lista.Count:N0} evaluaciones.")
         : $"{_lista.Count:N0} evaluaciones; se muestran de la {(_pagina - 1) * TamanoPagina + 1:N0} a la {Math.Min(_pagina * TamanoPagina, _lista.Count):N0}.";
+
+    // Columnas que siempre repetirían lo mismo para el rol: la oficina para quien trabaja en una sola, el ingeniero para el propio ingeniero
+    private bool VerOficina => _usuario?.Oficina is null;
+    private bool VerIngeniero => _usuario?.Rol != Roles.Ingeniero;
 
     private string Alcance => _usuario?.Rol switch
     {
